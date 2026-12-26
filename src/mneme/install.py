@@ -1,0 +1,94 @@
+"""Add the Mneme hooks and the search permission to the agent settings files."""
+
+import json
+import re
+import shlex
+import shutil
+from pathlib import Path
+from typing import Any
+
+from mneme.selection import Agent, Source
+from mneme.store import write_atomic
+
+SETTINGS: dict[Agent, str] = {Agent.CLAUDE: "settings.json", Agent.CODEX: "hooks.json"}
+SEARCH_RULE: re.Pattern[str] = re.compile(r"Bash\(mneme search --group [\w.-]+:\*\)")
+
+
+def plan_hooks(sources: tuple[Source, ...], executable: Path) -> dict[Path, dict[str, Any]]:
+    """Return the new content of each settings file that must change. Write nothing."""
+    targets: dict[Path, Source] = {}
+    for source in sources:
+        if not source.home.is_dir():
+            continue
+        path: Path = (source.home / SETTINGS[source.agent]).resolve()
+        other: Source = targets.setdefault(path, source)
+        if source.agent is Agent.CLAUDE and other.group != source.group:
+            raise ValueError(f"{other.home} and {source.home} use one settings file, so they need one group")
+
+    updates: dict[Path, dict[str, Any]] = {}
+    for path, source in targets.items():
+        try:
+            settings: dict[str, Any] = json.loads(path.read_text()) if path.exists() else {}
+        except (OSError, ValueError) as error:
+            raise ValueError(f"Cannot read {path}: {error}") from error
+        changed: bool = _add_hooks(
+            settings=settings, command=f"{shlex.quote(str(executable))} hook {source.agent}"
+        )
+        if source.agent is Agent.CLAUDE:
+            changed |= _allow_search(settings=settings, group=source.group)
+        if changed:
+            updates[path] = settings
+    return updates
+
+
+def save_hooks(updates: dict[Path, dict[str, Any]]) -> None:
+    """Write the planned settings files."""
+    for path, settings in updates.items():
+        _save(path=path, settings=settings)
+
+
+def _add_hooks(settings: dict[str, Any], command: str) -> bool:
+    """Append the missing hooks and return whether the settings changed."""
+    hooks: dict[str, list[dict[str, Any]]] = settings.setdefault("hooks", {})
+    entry: dict[str, Any] = {"hooks": [{"type": "command", "command": command, "timeout": 10}]}
+    wanted: dict[str, dict[str, Any]] = {
+        "SessionStart": {"matcher": "startup|clear", **entry},
+        "SessionEnd": entry,
+    }
+    missing: list[str] = [
+        event
+        for event in wanted
+        if not any(
+            hook.get("command") == command for group in hooks.get(event, []) for hook in group["hooks"]
+        )
+    ]
+    for event in missing:
+        hooks.setdefault(event, []).append(wanted[event])
+    return bool(missing)
+
+
+def _allow_search(settings: dict[str, Any], group: str) -> bool:
+    """Let Claude search only its own group without a question. Return whether the settings changed."""
+    permissions: dict[str, Any] = settings.setdefault("permissions", {})
+    current: list[str] = permissions.get("allow", [])
+    rule: str = f"Bash(mneme search --group {group}:*)"
+    if [item for item in current if SEARCH_RULE.fullmatch(item)] == [rule]:
+        return False
+
+    permissions["allow"] = [*(item for item in current if not SEARCH_RULE.fullmatch(item)), rule]
+    return True
+
+
+def _save(path: Path, settings: dict[str, Any]) -> None:
+    """Replace the file, but keep its permissions and the first backup."""
+    text: str = f"{json.dumps(settings, indent=2, ensure_ascii=False)}\n"
+    if not path.exists():
+        write_atomic(path=path, text=text)
+        return
+
+    backup: Path = path.with_name(f"{path.name}.mneme.bak")
+    if not backup.exists():
+        shutil.copy2(path, backup)
+    mode: int = path.stat().st_mode
+    write_atomic(path=path, text=text)
+    path.chmod(mode)

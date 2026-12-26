@@ -1,0 +1,96 @@
+"""Check prompts, replies, and model commands."""
+
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from mneme.selection import Agent
+from mneme.summary import Notes, ReplyError, RunnerError, build_prompt, parse_reply, run_model
+from mneme.summary.prompt import PROJECT_LIMIT
+
+
+def test_prompt_includes_current_notes() -> None:
+    """The model receives everything that it must merge."""
+    prompt: str = build_prompt(notes=Notes(session="old session", project="old memo"), text="new text")
+
+    assert all(part in prompt for part in ("old session", "old memo", "new text"))
+
+
+@pytest.mark.parametrize("prefix", ["", "Here are the notes:\n\n"])
+def test_reply_is_split(prefix: str) -> None:
+    """Both sections become notes, and text before them is ignored."""
+    reply: str = f"{prefix}=== SESSION ===\nDid x\n\n=== PROJECT ===\n- Fact\n"
+
+    assert parse_reply(reply) == Notes(session="Did x", project="- Fact")
+
+
+@pytest.mark.parametrize(
+    "reply", ["", "Sorry", "=== SESSION ===\nx", "=== SESSION ===\n \n=== PROJECT ===\n- x"]
+)
+def test_incomplete_reply_is_rejected(reply: str) -> None:
+    """A bad reply cannot replace good notes."""
+    with pytest.raises(ReplyError):
+        parse_reply(reply)
+
+
+def test_memo_limit_keeps_complete_lines() -> None:
+    """A long memo loses its last lines, not half a line."""
+    line: str = f"- {'x' * 97}"
+    memo: str = parse_reply("=== SESSION ===\ns\n=== PROJECT ===\n" + "\n".join([line] * 50)).project
+
+    assert len(memo) <= PROJECT_LIMIT
+    assert set(memo.splitlines()) == {line}
+
+
+@pytest.fixture
+def calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Record subprocess calls and return a successful result."""
+    recorded: list[dict[str, Any]] = []
+
+    def record(command: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+        recorded.append({"command": command, **options})
+        return subprocess.CompletedProcess(args=command, returncode=0, stdout="reply")
+
+    monkeypatch.setattr(subprocess, "run", record)
+    return recorded
+
+
+@pytest.mark.parametrize(
+    ("agent", "variable"), [(Agent.CLAUDE, "CLAUDE_CONFIG_DIR"), (Agent.CODEX, "CODEX_HOME")]
+)
+def test_model_uses_only_its_own_login(
+    monkeypatch: pytest.MonkeyPatch, calls: list[dict[str, Any]], tmp_path: Path, agent: Agent, variable: str
+) -> None:
+    """Inherited logins are removed and the account home is selected."""
+    for name in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY"):
+        monkeypatch.setenv(name, "wrong account")
+
+    assert run_model(agent=agent, home=tmp_path, prompt="text") == "reply"
+    env: dict[str, str] = calls[0]["env"]
+    assert "wrong account" not in env.values()
+    assert (env[variable], env["MNEME_ACTIVE"]) == (str(tmp_path), "1")
+
+
+def test_default_claude_home_is_not_set(calls: list[dict[str, Any]]) -> None:
+    """The default login works only without an explicit folder."""
+    run_model(agent=Agent.CLAUDE, home=(Path.home() / ".claude").resolve(), prompt="text")
+
+    assert "CLAUDE_CONFIG_DIR" not in calls[0]["env"]
+
+
+@pytest.mark.parametrize("script", [None, "#!/bin/sh\necho expired >&2\nexit 1\n"])
+def test_failed_command_raises(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, script: str | None) -> None:
+    """A missing or failing command is a temporary error."""
+    if script:
+        command: Path = tmp_path / "codex"
+        command.write_text(script)
+        command.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path) if script else os.devnull)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr("mneme.summary.runner.EXTRA_PATH", "")
+
+    with pytest.raises(RunnerError, match="expired" if script else "FileNotFoundError"):
+        run_model(agent=Agent.CODEX, home=tmp_path, prompt="text")

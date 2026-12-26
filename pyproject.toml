@@ -1,0 +1,37 @@
+[project]
+name = "mneme"
+version = "0.1.0"
+description = "Short automatic memory for Claude Code and Codex, isolated per subscription."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "questionary>=2.1.1",
+]
+
+[project.scripts]
+mneme = "mneme.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = ["pyright", "pytest", "ruff", "ty"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mneme"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "TID252"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "parents"
+
+[tool.pyright]
+include = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
