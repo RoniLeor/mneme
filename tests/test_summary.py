@@ -8,15 +8,26 @@ from typing import Any
 import pytest
 
 from mneme.selection import Agent
-from mneme.summary import Notes, ReplyError, RunnerError, build_prompt, parse_reply, run_model
+from mneme.summary import (
+    Notes,
+    ReplyError,
+    Request,
+    RunnerError,
+    build_prompt,
+    parse_reply,
+    parse_requests,
+    run_model,
+)
 from mneme.summary.prompt import PROJECT_LIMIT
 
 
 def test_prompt_includes_current_notes() -> None:
     """The model receives everything that it must merge."""
-    prompt: str = build_prompt(notes=Notes(session="old session", project="old memo"), text="new text")
+    prompt: str = build_prompt(
+        notes=Notes(session="old session", project="old memo"), known=["old request"], text="new text"
+    )
 
-    assert all(part in prompt for part in ("old session", "old memo", "new text"))
+    assert all(part in prompt for part in ("old session", "old memo", "1: old request", "new text"))
 
 
 @pytest.mark.parametrize("prefix", ["", "Here are the notes:\n\n"])
@@ -28,12 +39,51 @@ def test_reply_is_split(prefix: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "reply", ["", "Sorry", "=== SESSION ===\nx", "=== SESSION ===\n \n=== PROJECT ===\n- x"]
+    "reply",
+    [
+        "",
+        "Sorry",
+        "=== SESSION ===\nx",
+        "=== SESSION ===\n \n=== PROJECT ===\n- x",
+        "=== SESSION ===\ns\n=== PROJECT ===\n\n=== REQUESTS ===\nnew: x",
+    ],
 )
 def test_incomplete_reply_is_rejected(reply: str) -> None:
     """A bad reply cannot replace good notes."""
     with pytest.raises(ReplyError):
         parse_reply(reply)
+
+
+@pytest.mark.parametrize(
+    ("section", "expected"),
+    [
+        ("", []),
+        ("\n\n=== REQUESTS ===\nnone", []),
+        ("\n=== REQUESTS ===\nnew: none", []),
+        ("\n=== REQUESTS ===\nSorry", []),
+        ("\n=== Requests ===\nnew: a", [Request(number=None, text="a")]),
+        ("\nREQUESTS:\nnew: a", [Request(number=None, text="a")]),
+        ("\n## REQUESTS\n- 3: Do x", [Request(number=3, text="Do x")]),
+        (
+            "\n=== REQUESTS ===\nnew: a\n1: b\n2: c",
+            [Request(number=None, text="a"), Request(number=1, text="b")],
+        ),
+        (f"\n=== REQUESTS ===\nnew: {'word ' * 60}", [Request(number=None, text=("word " * 48).strip())]),
+    ],
+)
+def test_requests_stay_out_of_the_memo(section: str, expected: list[Request]) -> None:
+    """Valid requests are read, and every other form keeps the good notes."""
+    reply: str = f"=== SESSION ===\ns\n=== PROJECT ===\n- Fact{section}"
+
+    assert parse_requests(reply) == expected
+    assert parse_reply(reply) == Notes(session="s", project="- Fact")
+
+
+def test_memo_can_mention_requests() -> None:
+    """Only a complete heading line ends the memo."""
+    memo: str = "- Fact\n* REQUESTS go to the queue\n- Other"
+
+    assert parse_reply(f"=== SESSION ===\ns\n=== PROJECT ===\n{memo}").project == memo
 
 
 def test_memo_limit_keeps_complete_lines() -> None:
@@ -81,7 +131,14 @@ def test_default_claude_home_is_not_set(calls: list[dict[str, Any]]) -> None:
     assert "CLAUDE_CONFIG_DIR" not in calls[0]["env"]
 
 
-@pytest.mark.parametrize("script", [None, "#!/bin/sh\necho expired >&2\nexit 1\n"])
+@pytest.mark.parametrize(
+    "script",
+    [
+        None,
+        "#!/bin/sh\necho warning >&2\necho expired\nexit 1\n",
+        "#!/bin/sh\necho expired >&2\nprintf %500s x\nexit 1\n",
+    ],
+)
 def test_failed_command_raises(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, script: str | None) -> None:
     """A missing or failing command is a temporary error."""
     if script:

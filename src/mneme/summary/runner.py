@@ -65,7 +65,8 @@ def run_model(agent: Agent, home: Path, prompt: str) -> str:
             raise RunnerError(f"{agent} did not finish: {type(error).__name__}") from error
 
     if result.returncode != 0:
-        raise RunnerError(f"{agent} failed: {(result.stderr or result.stdout).strip()[-300:]}")
+        details: str = " | ".join(text.strip()[-200:] for text in (result.stderr, result.stdout))
+        raise RunnerError(f"{agent} failed: {details}")
     return result.stdout
 
 

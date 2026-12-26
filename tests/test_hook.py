@@ -13,7 +13,7 @@ import pytest
 
 from mneme.hook import handle_event
 from mneme.selection import Agent, Config, Source, select_project
-from mneme.store import Memory
+from mneme.store import Lesson, Memory, save_lessons
 from mneme.summary import Notes
 
 
@@ -83,6 +83,24 @@ def test_fused_sources_read_both_memos(
 
     assert context.index("[codex, 2026-01-02]\n- New") < context.index("[claude, 2026-01-01]\n- Old")
     assert [command[-1] for command in started] == ["claude", "codex"]
+
+
+@pytest.mark.parametrize(("group", "expected"), [("codex", False), ("claude", True)])
+def test_lessons_reach_only_their_group(
+    claude: Source, codex: Source, started: list[list[str]], tmp_path: Path, group: str, expected: bool
+) -> None:
+    """A project without a memo gets the lessons of its own group."""
+    config: Config = Config(
+        since=datetime(2026, 1, 1, tzinfo=UTC), sources=(claude, replace(codex, group=group))
+    )
+    save_lessons(root=tmp_path / "claude", lessons=[Lesson(text="Own habit", sessions=("a", "b"))])
+    save_lessons(root=tmp_path / "codex", lessons=[Lesson(text="Codex habit", sessions=("a", "b"))])
+    start: dict[str, Any] = event("SessionStart", claude.home / "projects/app/new.jsonl", tmp_path)
+
+    context: str = handle_event(agent=Agent.CLAUDE, event=start, config=config, data=tmp_path)
+
+    assert "- Own habit" in context and "always win" in context
+    assert ("- Codex habit" in context) is expected
 
 
 def test_end_starts_sweep_for_session(

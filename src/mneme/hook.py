@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from mneme.selection import Agent, Config, Project, Source, select_project, select_source
-from mneme.store import Memory, recent_headlines
+from mneme.store import Memory, recent_headlines, repeated_lessons
 
 HOME_VARIABLES: dict[Agent, str] = {Agent.CLAUDE: "CLAUDE_CONFIG_DIR", Agent.CODEX: "CODEX_HOME"}
 
@@ -28,10 +28,23 @@ def handle_event(agent: Agent, event: dict[str, Any], config: Config, data: Path
     members: list[Source] = config.group(source.group)
     for member in members:
         _start_sweep(source=member, root=data / member.name, ended=None)
-    return _context(members=members, project=select_project(Path(event["cwd"])), data=data)
+    notes: str = _notes(members=members, project=select_project(Path(event["cwd"])), data=data)
+    habits: str = _habits([data / member.name for member in members])
+    return "\n\n".join(part for part in (notes, habits) if part)
 
 
-def _context(members: list[Source], project: Project, data: Path) -> str:
+def _habits(roots: list[Path]) -> str:
+    """Return how to approach the requests that several sessions made."""
+    lessons: str = "\n".join(f"- {lesson}" for lesson in repeated_lessons(roots))
+    if not lessons:
+        return ""
+    return (
+        "Habits learned from requests that the user repeated in several sessions. Use them as defaults. "
+        f"The current request and the project rules always win.\n{lessons}"
+    )
+
+
+def _notes(members: list[Source], project: Project, data: Path) -> str:
     """Join the memos of a group, newest first, and tell the agent how to recall more."""
     memos: list[tuple[date, str, str]] = []
     for member in members:

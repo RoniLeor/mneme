@@ -61,6 +61,8 @@ Before the first change, Mneme copies each settings file to `<file name>.mneme.b
 - **Shared only by choice:** agents of one group read each other's notes. The notes stay in separate folders.
 - **Automatic:** the cheapest model of the same agent writes the notes. Claude uses Haiku. Codex uses the newest Luna.
 - **Short:** a project memo has at most 2,400 characters. A session summary has at most 700.
+- **Learns your habits:** a request that returns in a second session becomes a short lesson, such as "When asked to
+  speed up a page: measure first, then show the times before and after". New sessions of the group get it in every project.
 - **Easy to search:** each session summary starts with a headline that says what the work does.
 - **Merged:** new facts replace old facts, and overlapping points of one agent become one.
   Worktrees of a repository share one memo.
@@ -73,7 +75,10 @@ Before the first change, Mneme copies each settings file to `<file name>.mneme.b
    Setup lets each Claude search its own group without a question. Codex follows its own permission settings.
 2. A session ends. The hook starts a sweep for that session.
 3. The sweep reads only new user and assistant text. It removes known credential formats.
-4. One model call returns the session summary and the merged project memo.
+4. One model call returns the session summary, the merged project memo, and at most two kinds of requests that you made.
+   The model compares the requests with the known ones. Mneme counts the different sessions for each request.
+
+A new session gets the five most repeated lessons of its group. When you correct the approach in a later session, the lesson can change.
 
 A sweep also finds sessions that were idle for 30 minutes, for example after a crash. It makes at most five model calls.
 It skips short sessions, subagents, and sessions that a program started.
@@ -98,13 +103,19 @@ mneme search --group claude worktree lock
 
 A group has the name of its Claude folder, or of a separate Codex folder. To rename a group, change every line with its
 name in `~/.config/mneme/sources.toml`. Then run `mneme setup` to update the permission rule.
-Notes are in `~/.local/share/mneme/<folder name>/`. You can edit or delete them. `sweep.log` shows failed model calls.
+Notes are in `~/.local/share/mneme/<folder name>/`. You can edit or delete them.
+`lessons.txt` in the same folder has one lesson for each line. `sweep.log` shows failed model calls.
 
 To remove Mneme, delete its two hooks from each settings file and its permission rule from each Claude `settings.json`.
 Then run `uv tool uninstall mneme`. Your notes stay in `~/.local/share/mneme/` until you delete them.
 
 ## Limits
 
+- Lessons go to all projects of the group. The model must leave out names and secrets, but no code checks this.
+- The model decides which requests are the same. A wrong match can replace a lesson. You can correct `lessons.txt`.
+- Each agent counts its own sessions. One request in Claude and one in Codex do not make a lesson together.
+- Sessions that are too short for a summary do not count. A copied session can count twice.
+- Mneme keeps the 15 repeated and 30 single requests of each agent that were used last.
 - The permission rule only skips the question for the own group. It does not block a search of another group.
 - If you leave out a Claude, its hooks and permission rule stay in its settings. If you add it again, its group name is
   the folder name.

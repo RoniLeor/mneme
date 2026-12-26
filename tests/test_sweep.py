@@ -8,7 +8,7 @@ from time import time
 from conftest import append, claude_record
 
 from mneme.selection import Agent, Source, select_project
-from mneme.store import Memory, try_lock
+from mneme.store import Memory, load_lessons, repeated_lessons, try_lock
 from mneme.summary import RunnerError
 from mneme.sweep import MAX_CALLS, sweep
 
@@ -137,6 +137,32 @@ def test_second_sweep_does_not_run(claude: Source, claude_session: Path, tmp_pat
     model: FakeModel = FakeModel(reply("done"))
     with try_lock(tmp_path / "data/.lock"):
         assert sweep(claude, since=LONG_AGO, root=tmp_path / "data", ended=claude_session, runner=model) == 0
+
+
+def test_request_in_two_sessions_becomes_a_lesson(claude: Source, tmp_path: Path) -> None:
+    """New text in one session does not repeat a request. A second session does."""
+    root: Path = tmp_path / "data"
+    model: FakeModel = FakeModel(
+        f"{reply('s')}\n=== REQUESTS ===\nnew: Do x", f"{reply('s')}\n=== REQUESTS ===\n1: Do x and y"
+    )
+    shown: list[list[str]] = []
+    for name in ("one", "one", "two"):
+        path: Path = claude.home / f"projects/app/{name}.jsonl"
+        append(path, claude_record("a" * 1_600, cwd=str(tmp_path)))
+        sweep(claude, since=LONG_AGO, root=root, ended=path, runner=model)
+        shown.append(repeated_lessons([root]))
+
+    assert shown == [[], [], ["Do x and y"]]
+    assert "1: Do x" in model.prompts[1]
+
+
+def test_failed_save_uses_the_call_limit(claude: Source, claude_session: Path, tmp_path: Path) -> None:
+    """A model call counts even if the notes cannot be saved."""
+    root: Path = tmp_path / "data"
+    (root / "lessons.txt.tmp").mkdir(parents=True)
+
+    assert sweep(claude, LONG_AGO, root=root, ended=claude_session, runner=FakeModel(reply("s"))) == 1
+    assert load_lessons(root) == []
 
 
 def test_codex_session_uses_its_home(codex: Source, codex_session: Path, tmp_path: Path) -> None:

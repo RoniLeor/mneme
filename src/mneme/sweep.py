@@ -7,8 +7,16 @@ from pathlib import Path
 from time import time
 
 from mneme.selection import Agent, Project, Source, select_project
-from mneme.store import Memory, Progress, ProgressLog, try_lock
-from mneme.summary import Notes, ReplyError, RunnerError, build_prompt, parse_reply, run_model
+from mneme.store import Lesson, Memory, Progress, ProgressLog, learn, load_lessons, save_lessons, try_lock
+from mneme.summary import (
+    Notes,
+    ReplyError,
+    RunnerError,
+    build_prompt,
+    parse_reply,
+    parse_requests,
+    run_model,
+)
 from mneme.transcript import Batch, Session, find_sessions, open_session, read_batch
 
 type Runner = Callable[[Agent, Path, str], str]
@@ -73,10 +81,16 @@ def _summarize(
 
         project = project or select_project(session.cwd)
         notes: Notes = memory.load(project=project, session=session.id)
+        lessons: list[Lesson] = load_lessons(memory.root)
+        prompt: str = build_prompt(notes=notes, known=[lesson.text for lesson in lessons], text=batch.text)
         try:
-            reply: str = runner(session.agent, home, build_prompt(notes=notes, text=batch.text))
+            reply: str = runner(session.agent, home, prompt)
             memory.save(project=project, session=session.id, notes=parse_reply(reply))
-        except RunnerError as error:
+            save_lessons(
+                root=memory.root,
+                lessons=learn(lessons=lessons, requests=parse_requests(reply), session=session.id),
+            )
+        except (OSError, RunnerError) as error:
             log.warning("%s: %s", session.id, error)
             return call + 1
         except ReplyError as error:
