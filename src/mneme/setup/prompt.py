@@ -22,6 +22,9 @@ STYLE: Style = Style(
         ("instruction", "fg:ansibrightblack"),
         ("detail", "fg:ansibrightblack nobold"),
         ("warning", "fg:ansiyellow nobold"),
+        ("claude", "fg:#d97757"),
+        ("codex", "fg:#6f8cff"),
+        ("antigravity", "fg:#5fd787"),
     ]
 )
 
@@ -31,7 +34,7 @@ def pick_many(message: str, choices: Sequence[Choice]) -> list[Source]:
     return questionary.checkbox(
         message,
         choices=choices,
-        instruction="(arrows move, space selects, enter continues)",
+        instruction="(space selects, enter continues)",
         validate=lambda items: bool(items) or "Select at least one agent.",
         qmark=" ",
         pointer="›",

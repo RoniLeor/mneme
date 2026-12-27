@@ -10,9 +10,11 @@ DEFAULT_LUNA: str = "6"
 
 
 def select_model(agent: Agent, home: Path) -> str:
-    """Return Haiku for Claude, or the newest Luna that this Codex account lists."""
+    """Return Haiku, Gemini Helium, or the newest Luna that this Codex account lists."""
     if agent is Agent.CLAUDE:
         return "haiku"
+    if agent is Agent.ANTIGRAVITY:
+        return "gemini-helium-low"
 
     cache: Path = home / "models_cache.json"
     versions: list[str] = LUNA.findall(cache.read_text()) if cache.exists() else []

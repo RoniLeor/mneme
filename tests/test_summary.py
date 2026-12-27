@@ -147,7 +147,7 @@ def test_failed_command_raises(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, 
         command.chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path) if script else os.devnull)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setattr("mneme.summary.runner.EXTRA_PATH", "")
+    monkeypatch.setattr("mneme.summary.process.EXTRA_PATH", "")
 
     with pytest.raises(RunnerError, match="expired" if script else "FileNotFoundError"):
         run_model(agent=Agent.CODEX, home=tmp_path, prompt="text")

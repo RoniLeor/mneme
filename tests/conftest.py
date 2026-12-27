@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from mneme.selection import Agent, Source
+from mneme.transcript import Session
 
 
 @pytest.fixture
@@ -42,6 +43,22 @@ def codex_session(codex: Source, tmp_path: Path) -> Path:
     return path
 
 
+@pytest.fixture
+def antigravity(tmp_path: Path) -> Source:
+    """Create an Antigravity home without sessions."""
+    (tmp_path / ".gemini/antigravity/brain").mkdir(parents=True)
+    return Source(agent=Agent.ANTIGRAVITY, home=tmp_path.resolve() / ".gemini", group="antigravity")
+
+
+@pytest.fixture
+def antigravity_session(antigravity: Source, tmp_path: Path) -> Session:
+    """Create an Antigravity session with four long user messages."""
+    logs: Path = antigravity.home / "antigravity/brain/three/.system_generated/logs"
+    logs.mkdir(parents=True)
+    append(logs / "transcript_full.jsonl", *[antigravity_record("e" * 1_900)] * 4)
+    return Session(path=logs / "transcript_full.jsonl", agent=Agent.ANTIGRAVITY, cwd=tmp_path)
+
+
 def append(path: Path, *records: dict[str, Any]) -> None:
     """Add complete records to a transcript."""
     with path.open("a") as stream:
@@ -51,3 +68,11 @@ def append(path: Path, *records: dict[str, Any]) -> None:
 def claude_record(text: str, **fields: Any) -> dict[str, Any]:
     """Build a Claude user record."""
     return {"type": "user", "entrypoint": "cli", "message": {"content": text}, **fields}
+
+
+def antigravity_record(text: str) -> dict[str, Any]:
+    """Build an Antigravity user record."""
+    content: str = (
+        f"<USER_REQUEST>\n{text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nx\n</ADDITIONAL_METADATA>"
+    )
+    return {"source": "USER_EXPLICIT", "type": "USER_INPUT", "content": content}

@@ -1,4 +1,4 @@
-"""Data models and text cleanup shared by both transcript formats."""
+"""Data models and text cleanup shared by all transcript formats."""
 
 import re
 from dataclasses import dataclass
@@ -40,8 +40,8 @@ class Session:
 
     @property
     def id(self) -> str:
-        """Return the unique file name of the session."""
-        return self.path.stem
+        """Return the unique name of the session. Antigravity has it in the folder, not in the file name."""
+        return self.path.parents[2].name if self.agent is Agent.ANTIGRAVITY else self.path.stem
 
 
 @dataclass(frozen=True)

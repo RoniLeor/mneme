@@ -1,4 +1,4 @@
-"""Short automatic memory for Claude Code and Codex."""
+"""Short automatic memory for Claude Code, Codex, and Antigravity."""
 
 import json
 import logging
@@ -7,11 +7,13 @@ import sys
 from argparse import ArgumentParser, Namespace
 from importlib import import_module
 from pathlib import Path
+from typing import Any
 
+from mneme.antigravity import handle_antigravity
 from mneme.hook import handle_event
 from mneme.selection import Agent, Config, Source, load_config
 from mneme.store import search_notes
-from mneme.summary.runner import ACTIVE
+from mneme.summary import ACTIVE
 from mneme.sweep import sweep
 
 CONFIG: Path = Path.home() / ".config/mneme/sources.toml"
@@ -36,7 +38,11 @@ def main() -> None:
     config: Config = load_config(CONFIG)
     match args.command:
         case "hook":
-            print(handle_event(agent=args.agent, event=json.load(sys.stdin), config=config, data=DATA))
+            event: dict[str, Any] = json.load(sys.stdin)
+            if args.agent is Agent.ANTIGRAVITY:
+                print(handle_antigravity(event=event, config=config, data=DATA))
+            else:
+                print(handle_event(agent=args.agent, event=event, config=config, data=DATA))
         case "sweep":
             source: Source | None = next((item for item in config.sources if item.name == args.source), None)
             if source is None:

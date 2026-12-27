@@ -2,6 +2,7 @@
 
 import shutil
 import sys
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -10,9 +11,9 @@ from mneme.selection import Agent, Config, Source, format_config, load_config
 from mneme.store import write_atomic
 
 from .animation import play
-from .login import Login, check_logins, login_command
+from .login import STATUS, Login, check_logins, login_command
 from .prompt import confirm
-from .style import GRAY, GREEN, YELLOW, heading, label, paint
+from .style import GRAY, GREEN, YELLOW, label, paint
 from .wizard import choose_agents, choose_groups, find_sources, merge_sources, short_path
 
 
@@ -23,24 +24,22 @@ def run_setup(path: Path) -> None:
         raise SystemExit("Install the `mneme` command, then run `mneme setup` in a terminal.")
 
     current: Config | None = _load_current(path)
-    play(sys.stdout)
     known: tuple[Source, ...] = current.sources if current else ()
     sources: list[Source] = merge_sources(found=find_sources(Path.home()), current=known)
     if not sources:
-        raise SystemExit("No Claude Code or Codex folder found. Start one of them once, then try again.")
+        raise SystemExit(
+            "No Claude Code, Codex, or Antigravity folder found. Start one of them once, then try again."
+        )
 
-    print(paint("  Short, automatic memory for your coding agents.", GRAY))
     try:
-        print(heading("1/3  Agents"))
-        logins: dict[Path, Login] = check_logins(sources)
+        logins: dict[Path, Login] = _welcome(sources)
         selected: list[Source] = choose_agents(sources=sources, current=known, logins=logins)
         if len({source.agent for source in selected}) > 1:
-            print(heading("2/3  Shared memory"))
+            print()
         since: datetime = current.since if current else datetime.now(UTC).replace(microsecond=0)
         config: Config = Config(since=since, sources=choose_groups(selected))
         updates: dict[Path, dict[str, object]] = plan_hooks(config.sources, executable=Path(executable))
-        print(heading("3/3  Review"))
-        _show_review(config=config, files=[path, *updates])
+        _show_review(config=config, files=list(updates))
         if not confirm("Save this setup?"):
             raise SystemExit("  Nothing changed.")
     except ValueError as error:
@@ -50,13 +49,22 @@ def run_setup(path: Path) -> None:
 
     save_hooks(updates)
     write_atomic(path=path, text=format_config(config))
-    print(heading(f"{paint('✓', GREEN)} Mneme is ready"))
+    print(f"\n  {paint('✓', GREEN)} Mneme is ready. Work as usual, it runs in the background.\n")
     _show_next_steps(config=config, logins=logins)
 
 
 def is_interactive() -> bool:
     """Return whether a person can see and answer the questions."""
     return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _welcome(sources: list[Source]) -> dict[Path, Login]:
+    """Check the logins while the animation plays, so the first question comes at once."""
+    with ThreadPoolExecutor() as pool:
+        logins: Future[dict[Path, Login]] = pool.submit(check_logins, sources)
+        play(sys.stdout)
+    print(paint("\n  Short, automatic memory for your coding agents.\n", GRAY))
+    return logins.result()
 
 
 def _load_current(path: Path) -> Config | None:
@@ -68,29 +76,33 @@ def _load_current(path: Path) -> Config | None:
 
 
 def _show_review(config: Config, files: list[Path]) -> None:
-    """Print the memory groups and the files that change."""
+    """Print the memory groups and the agent files that change."""
+    print()
     for group in dict.fromkeys(source.group for source in config.sources):
-        members: str = paint("  +  ", GRAY).join(label(source) for source in config.group(group))
-        print(f"  {members}")
-        print(
-            paint(
-                f"    {'shared' if len(config.group(group)) > 1 else 'separate'}, search group: {group}\n",
-                GRAY,
-            )
-        )
-    print("  Files to update (Mneme keeps a backup of agent settings):")
-    print("\n".join(paint(f"    {short_path(file)}", GRAY) for file in files))
+        members: list[Source] = config.group(group)
+        names: str = paint("  +  ", GRAY).join(label(source) for source in members)
+        print(f"  {names}  {paint('shared memory' if len(members) > 1 else 'own memory', GRAY)}")
+    if files:
+        print("\n  Mneme updates these files and keeps a .mneme.bak copy:")
+        print("\n".join(paint(f"    {short_path(file)}", GRAY) for file in files))
     if any(source.agent is Agent.CLAUDE for source in config.sources):
-        print("\n  Each Claude may search its own group without asking you.")
-    print("\n  If you separate agents later, sharing stops, but facts already repeated stay.\n")
+        print("\n  Claude can then search its own and shared memory without asking.")
+    print()
 
 
 def _show_next_steps(config: Config, logins: dict[Path, Login]) -> None:
     """Print only the steps that a person must do."""
     for source in config.sources:
-        if logins[source.home] is Login.SIGNED_OUT:
-            print(f"  {paint('!', YELLOW)} Sign in to {source.title}:\n      {login_command(source)}")
+        match logins[source.home]:
+            case Login.SIGNED_OUT:
+                print(f"  {paint('!', YELLOW)} Sign in to {source.title}:\n      {login_command(source)}\n")
+            case Login.MISSING:
+                name: str = STATUS[source.agent][0]
+                print(
+                    f"  {paint('!', YELLOW)} Install the `{name}` command. It writes the {source.title} notes.\n"
+                )
+            case _:
+                continue
     codex: list[str] = [source.title for source in config.sources if source.agent is Agent.CODEX]
     if codex:
-        print(f"  • In {' and '.join(codex)}, run /hooks and trust the two Mneme hooks, if you have not yet.")
-    print(f"  • Search your memory:\n      mneme search --group {config.sources[0].group} <words>\n")
+        print(f"  In {' and '.join(codex)}, type /hooks once and trust the two Mneme hooks.\n")

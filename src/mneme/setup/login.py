@@ -11,6 +11,11 @@ from mneme.selection import Agent, Source
 from mneme.summary import agent_environment
 
 TIMEOUT_SECONDS: int = 10
+STATUS: dict[Agent, list[str]] = {
+    Agent.CLAUDE: ["claude", "auth", "status"],
+    Agent.CODEX: ["codex", "login", "status"],
+    Agent.ANTIGRAVITY: ["agy", "login", "--status"],
+}
 
 
 class Login(StrEnum):
@@ -18,6 +23,7 @@ class Login(StrEnum):
 
     SIGNED_IN = "signed in"
     SIGNED_OUT = "sign-in needed"
+    MISSING = "command not installed"
     UNKNOWN = "login not checked"
 
 
@@ -29,6 +35,8 @@ def check_logins(sources: list[Source]) -> dict[Path, Login]:
 
 def login_command(source: Source) -> str:
     """Return the shell command that signs in to this source."""
+    if source.agent is Agent.ANTIGRAVITY:
+        return "agy login"
     if source.agent is Agent.CODEX:
         return f"CODEX_HOME={shlex.quote(str(source.home))} codex login"
     if source.home == (Path.home() / ".claude").resolve():
@@ -41,12 +49,9 @@ def _check(source: Source) -> Login:
     if not source.home.is_dir():
         return Login.UNKNOWN
 
-    command: list[str] = (
-        ["claude", "auth", "status"] if source.agent is Agent.CLAUDE else ["codex", "login", "status"]
-    )
     try:
         result: subprocess.CompletedProcess[str] = subprocess.run(
-            command,
+            STATUS[source.agent],
             env=agent_environment(agent=source.agent, home=source.home),
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -55,9 +60,12 @@ def _check(source: Source) -> Login:
         )
         if source.agent is Agent.CLAUDE:
             return Login.SIGNED_IN if json.loads(result.stdout)["loggedIn"] else Login.SIGNED_OUT
+    except FileNotFoundError:
+        return Login.MISSING
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
         return Login.UNKNOWN
 
     if result.returncode == 0:
         return Login.SIGNED_IN
-    return Login.SIGNED_OUT if "Not logged in" in result.stdout + result.stderr else Login.UNKNOWN
+    answer: str = (result.stdout + result.stderr).lower()
+    return Login.SIGNED_OUT if "not logged in" in answer or "not signed in" in answer else Login.UNKNOWN

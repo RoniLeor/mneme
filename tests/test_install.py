@@ -36,6 +36,20 @@ def test_install_keeps_settings_and_runs_once(claude: Source, codex: Source) -> 
     assert json.loads((claude.home / "settings.json.mneme.bak").read_text()) == original
 
 
+def test_antigravity_hook_is_set_once(antigravity: Source) -> None:
+    """Other hooks stay, and an old Mneme command is replaced."""
+    settings: Path = antigravity.home / "config/hooks.json"
+    settings.parent.mkdir()
+    settings.write_text('{"lint": {"Stop": []}, "mneme": {"SessionStart": []}}')
+
+    first: list[Path] = install_hooks(sources=(antigravity,), executable=Path("/bin/mneme"))
+    second: list[Path] = install_hooks(sources=(antigravity,), executable=Path("/bin/mneme"))
+
+    hook: dict[str, Any] = {"type": "command", "command": "/bin/mneme hook antigravity", "timeout": 10}
+    assert (first, second) == ([settings], [])
+    assert json.loads(settings.read_text()) == {"lint": {"Stop": []}, "mneme": {"SessionStart": [hook]}}
+
+
 def test_shared_settings_file_is_updated_once(codex: Source, tmp_path: Path) -> None:
     """Two Codex homes can link to one hooks file."""
     other: Source = Source(agent=Agent.CODEX, home=tmp_path / "codex2", group="other")

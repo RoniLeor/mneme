@@ -10,11 +10,13 @@ import pytest
 from prompt_toolkit.application import create_app_session
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
+from questionary import Choice
 
 from mneme import cli
 from mneme.selection import Agent, Config, Source, format_config, load_config, select_project
 from mneme.setup import command
 from mneme.setup.login import Login
+from mneme.setup.wizard import choose_agents
 from mneme.store import Memory
 from mneme.summary import Notes
 
@@ -118,8 +120,49 @@ def test_group_name_cannot_join_codex_by_accident(press: Press, config: Path, cl
     named: Source = replace(claude, group="codex")
     config.write_text(format_config(Config(since=datetime(2026, 1, 1, tzinfo=UTC), sources=(named,))))
 
-    with pytest.raises(SystemExit, match="Claude group is named codex"):
+    with pytest.raises(SystemExit, match="group of Claude is named codex"):
         press(" " + DOWN + " " + UP + " " + ENTER)
+
+
+@pytest.mark.parametrize(
+    ("keys", "codex_group", "group"),
+    [
+        (ENTER + ENTER, "codex", "antigravity"),
+        (ENTER + DOWN + ENTER, "codex", "claude"),
+        (ENTER + DOWN + DOWN + ENTER, "codex", "codex"),
+        (DOWN + ENTER + DOWN + ENTER, "claude", "claude"),
+    ],
+)
+def test_antigravity_can_join_any_group(
+    press: Press,
+    config: Path,
+    claude: Source,
+    codex: Source,
+    antigravity: Source,
+    keys: str,
+    codex_group: str,
+    group: str,
+) -> None:
+    """The third agent can stay alone, join one agent, or join both."""
+    press(ENTER + keys + ENTER)
+
+    expected: tuple[Source, ...] = (
+        claude,
+        replace(codex, group=codex_group),
+        replace(antigravity, group=group),
+    )
+    assert load_config(config).sources == expected
+
+
+def test_missing_command_is_named(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], press: Press, antigravity: Source
+) -> None:
+    """The person learns which program writes the notes."""
+    monkeypatch.setattr(command, "check_logins", lambda sources: {s.home: Login.MISSING for s in sources})
+
+    press(ENTER + ENTER + ENTER + ENTER)
+
+    assert "Install the `agy` command" in capsys.readouterr().out
 
 
 def test_missing_configured_home_is_kept(press: Press, config: Path, claude: Source, tmp_path: Path) -> None:
@@ -158,17 +201,56 @@ def test_broken_files_are_named(press: Press, config: Path, claude: Source) -> N
 def test_review_and_next_steps_are_shown(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], press: Press
 ) -> None:
-    """The person sees groups, files, a missing login, and the search command."""
+    """The person sees groups, agent files, the permission, and a missing login."""
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.setattr(command, "check_logins", lambda sources: {s.home: Login.SIGNED_OUT for s in sources})
 
     press(ENTER + DOWN + ENTER + ENTER)
 
     output: str = capsys.readouterr().out
-    assert "■ Claude  +  ■ Codex" in output and "shared, search group: claude" in output
+    assert "✻ Claude  +  >_ Codex  shared memory" in output
     assert "~/.claude/settings.json" in output and "~/.codex/hooks.json" in output
     assert "Sign in to Claude:\n      env -u CLAUDE_CONFIG_DIR claude auth login" in output
-    assert "mneme search --group claude" in output
+    assert "can then search its own and shared memory" in output
+    assert "type /hooks" in output
+
+
+def test_second_setup_shows_no_files(capsys: pytest.CaptureFixture[str], press: Press) -> None:
+    """An unchanged setup does not say that it changes agent files."""
+    press(ENTER + ENTER + ENTER)
+    assert ".mneme.bak" in capsys.readouterr().out
+
+    press(ENTER + ENTER + ENTER)
+    assert ".mneme.bak" not in capsys.readouterr().out
+
+
+def test_interrupted_login_check_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch, press: Press, config: Path
+) -> None:
+    """Ctrl-C before the first question also stops without a traceback."""
+
+    def interrupt(sources: list[Source]) -> dict[Path, Login]:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(command, "check_logins", interrupt)
+    with pytest.raises(SystemExit, match="Nothing changed"):
+        press("")
+    assert not config.exists()
+
+
+@pytest.mark.parametrize("login", Login)
+def test_only_a_login_problem_is_shown(monkeypatch: pytest.MonkeyPatch, claude: Source, login: Login) -> None:
+    """A signed-in agent needs no remark."""
+    shown: list[str] = []
+
+    def pick(message: str, choices: list[Choice]) -> list[Source]:
+        shown.append(str(choices[0].title))
+        return [claude]
+
+    monkeypatch.setattr("mneme.setup.wizard.pick_many", pick)
+    choose_agents(sources=[claude], current=(), logins={claude.home: login})
+
+    assert (login in shown[0]) is (login is not Login.SIGNED_IN)
 
 
 @pytest.mark.parametrize(("choice", "shared"), [(DOWN, True), ("", False)])

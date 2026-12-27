@@ -7,7 +7,17 @@ from pathlib import Path
 from time import time
 
 from mneme.selection import Agent, Project, Source, select_project
-from mneme.store import Lesson, Memory, Progress, ProgressLog, learn, load_lessons, save_lessons, try_lock
+from mneme.store import (
+    Lesson,
+    Memory,
+    Progress,
+    ProgressLog,
+    learn,
+    load_lessons,
+    recorded_sessions,
+    save_lessons,
+    try_lock,
+)
 from mneme.summary import (
     Notes,
     ReplyError,
@@ -25,7 +35,7 @@ IDLE_SECONDS: int = 30 * 60
 MAX_CALLS: int = 5
 MAX_FAILURES: int = 2
 BATCH_LIMIT: int = 100_000
-MINIMUM_TEXT: dict[Agent, int] = {Agent.CLAUDE: 1_500, Agent.CODEX: 6_000}
+MINIMUM_TEXT: dict[Agent, int] = {Agent.CLAUDE: 1_500, Agent.CODEX: 6_000, Agent.ANTIGRAVITY: 6_000}
 log: logging.Logger = logging.getLogger(__name__)
 
 
@@ -36,14 +46,14 @@ def sweep(
     with try_lock(root / ".lock") as locked:
         if not locked:
             return 0
-
         progress: ProgressLog = ProgressLog(root / "progress.json")
+        recorded: dict[Path, Session] = recorded_sessions(root)
         calls: int = 0
-        for path in _finished(source=source, since=since, ended=ended):
+        for path in _finished(source=source, since=since, ended=ended, recorded=list(recorded)):
             if calls >= MAX_CALLS:
                 break
             try:
-                session: Session | None = open_session(path=path, agent=source.agent)
+                session: Session | None = recorded.get(path) or open_session(path=path, agent=source.agent)
                 if session:
                     calls += _summarize(
                         session=session,
@@ -54,16 +64,19 @@ def sweep(
                         budget=MAX_CALLS - calls,
                     )
             except (OSError, ValueError) as error:
-                log.warning("%s: %s", path.stem, error)
+                log.warning("%s: %s", path, error)
         return calls
 
 
-def _finished(source: Source, since: datetime, ended: Path | None) -> list[Path]:
-    """Return the sessions that ended or became idle."""
+def _finished(source: Source, since: datetime, ended: Path | None, recorded: list[Path]) -> list[Path]:
+    """Return the sessions that ended or became idle. Antigravity has only recorded sessions."""
+    found: list[tuple[float, Path]] = sorted((path.stat().st_mtime, path) for path in recorded)
+    if source.agent is not Agent.ANTIGRAVITY:
+        found = find_sessions(home=source.home, agent=source.agent)
     idle_before: float = time() - IDLE_SECONDS
     return [
         path
-        for changed, path in find_sessions(home=source.home, agent=source.agent)
+        for changed, path in found
         if changed >= since.timestamp() and (changed <= idle_before or path == ended)
     ]
 

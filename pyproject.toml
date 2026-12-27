@@ -1,7 +1,7 @@
 [project]
 name = "mneme"
 version = "0.1.0"
-description = "Short automatic memory for Claude Code and Codex, isolated per subscription."
+description = "Short automatic memory for Claude Code, Codex, and Antigravity, isolated per subscription."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.13"

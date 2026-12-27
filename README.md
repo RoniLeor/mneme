@@ -2,11 +2,23 @@
   <img src="docs/mneme.svg" alt="Mneme" width="440">
 </p>
 
-<h1 align="center">A short automatic memory for Claude Code and Codex.</h1>
+<h1 align="center">Automatic memory for Claude Code, Codex, and Antigravity</h1>
 
-Mneme is the Greek muse of memory. Its logo is a lyre, the instrument of the muses.
+<p align="center">
+  Your coding agent forgets every session. Mneme writes short notes in the background and gives them to the next one.
+</p>
+
+<p align="center">
+  <img src="docs/memory.gif" alt="A new Claude session explains a decision from an earlier Codex session" width="720">
+</p>
 
 ## Install
+
+<p>
+  <img src="docs/claude.svg" alt="" width="20"> Claude Code &nbsp;&nbsp;
+  <img src="docs/codex.svg" alt="" width="20"> Codex &nbsp;&nbsp;
+  <img src="docs/antigravity.svg" alt="" width="20"> Antigravity
+</p>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/RoniLeor/mneme/main/install.sh | sh
@@ -15,13 +27,18 @@ curl -fsSL https://raw.githubusercontent.com/RoniLeor/mneme/main/install.sh | sh
 This installs [uv](https://docs.astral.sh/uv/) if it is missing, installs Mneme, and opens the setup.
 Select your agents, and choose which ones share memory. That is all for Claude.
 For Codex, open `/hooks` once in each account and trust the two Mneme hooks. Codex requires this approval from you.
+For Antigravity, [install its `agy` command](https://antigravity.google/docs/install/) and sign in. It writes the notes, also for the desktop app.
+
+<p align="center">
+  <img src="docs/setup.gif" alt="Mneme setup: select the agents, choose which ones share memory, and save" width="720">
+</p>
 
 You need macOS or Linux, and `git`.
 If the terminal cannot find `mneme` later, open a new terminal.
 
 ## What happens in the background
 
-- **A session ends:** the cheapest model of the same agent (Haiku or Luna) writes a short summary with a clear headline.
+- **A session ends:** the cheapest model of the same agent (Haiku, Luna, or Gemini Helium) writes a short summary with a clear headline.
 - **A session starts:** the agent gets the project notes, the newest headlines, and the lessons.
 - **You mention earlier work:** the agent searches the notes itself.
 - **You repeat a request in another session:** it becomes a short lesson on how to approach it next time.
@@ -32,12 +49,19 @@ You run no commands. Each account keeps its own notes and login, unless you choo
 
 - Notes are plain text in `~/.local/share/mneme/`. You can edit or delete them.
 - Very short sessions are skipped. A session that did not end correctly is summarized after 30 idle minutes, when the next session starts.
+- Automated `agy` runs also receive the notes of their project.
+- Antigravity does not report the end of a session, so its sessions always wait for these 30 minutes.
+- The conversation text goes only to the company of the agent that you used. If agents share memory, the notes also go to the companies of the other agents.
 - Common password and key formats are removed before the model reads the text. The filter cannot find all of them.
 - Lessons apply to all projects of an account. The model can sometimes learn a wrong one: delete its line in `lessons.txt`.
-- To change the shared accounts, run `mneme setup` again. To update, run the install command again.
+- To change the shared accounts, run `mneme setup` again. If you separate them, facts that the notes already repeated stay. To update, run the install command again.
+- The Claude, Codex, and Antigravity names and icons belong to Anthropic, OpenAI, and Google. Mneme is an independent project.
+- Antigravity saves every conversation. Mneme deletes the ones that it creates for the notes, and no others. If a run is stopped by force or the deletion fails, one can remain.
 - To remove Mneme, delete its hooks and its `mneme search` permission rule from the agent settings. Then run `uv tool uninstall mneme`.
 
 ## Develop
+
+Mneme is the Greek muse of memory. Its logo is a lyre, the instrument of the muses.
 
 `selection/` finds the account, project, and model. `transcript/` reads sessions. `summary/` calls the model. `store/` keeps the notes.
 `sweep.py` connects them, and `hook.py` starts them.

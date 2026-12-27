@@ -1,4 +1,4 @@
-"""Respond to session events from Claude Code and Codex."""
+"""Respond to session events from Claude Code and Codex, and build the context for every agent."""
 
 import os
 import subprocess

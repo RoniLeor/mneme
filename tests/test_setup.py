@@ -22,7 +22,13 @@ class Screen(StringIO):
 
 def test_real_homes_are_found_once(tmp_path: Path) -> None:
     """Links and helper folders do not add sources."""
-    for folder in (".claude/projects", ".claude-work/projects", ".codex/sessions", ".codex-crew/runs"):
+    for folder in (
+        ".claude/projects",
+        ".claude-work/projects",
+        ".codex/sessions",
+        ".codex-crew/runs",
+        ".gemini/antigravity/brain",
+    ):
         (tmp_path / folder).mkdir(parents=True)
     for file in (".claude/settings.json", ".claude-work/settings.json", ".codex/config.toml"):
         (tmp_path / file).touch()
@@ -31,7 +37,7 @@ def test_real_homes_are_found_once(tmp_path: Path) -> None:
     found: list[Source] = find_sources(tmp_path)
 
     assert sorted((source.name, source.group) for source in found) == [
-        (name, name) for name in ("claude", "claude-work", "codex")
+        (name, name) for name in ("antigravity", "claude", "claude-work", "codex")
     ]
 
 
@@ -53,12 +59,15 @@ def test_title_names_the_agent_once(name: str, title: str) -> None:
         ("codex", "Logged in using ChatGPT", 0, Login.SIGNED_IN),
         ("codex", "Not logged in", 1, Login.SIGNED_OUT),
         ("codex", "unknown command", 2, Login.UNKNOWN),
+        ("agy", "Signed in", 0, Login.SIGNED_IN),
+        ("agy", "Error: not signed in; run agy login", 1, Login.SIGNED_OUT),
     ],
 )
 def test_login_state_is_read(
     monkeypatch: pytest.MonkeyPatch,
     claude: Source,
     codex: Source,
+    antigravity: Source,
     tmp_path: Path,
     command: str,
     output: str,
@@ -70,17 +79,17 @@ def test_login_state_is_read(
     script.write_text(f"#!/bin/sh\necho '{output}'\nexit {code}\n")
     script.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
-    source: Source = claude if command == "claude" else codex
+    source: Source = {"claude": claude, "codex": codex, "agy": antigravity}[command]
 
     assert check_logins([source]) == {source.home: expected}
 
 
 def test_missing_command_does_not_stop_setup(monkeypatch: pytest.MonkeyPatch, codex: Source) -> None:
-    """An agent that cannot run has an unknown login."""
+    """The person learns which command is not installed."""
     monkeypatch.setenv("PATH", "/nowhere")
-    monkeypatch.setattr("mneme.summary.runner.EXTRA_PATH", "")
+    monkeypatch.setattr("mneme.summary.process.EXTRA_PATH", "")
 
-    assert check_logins([codex]) == {codex.home: Login.UNKNOWN}
+    assert check_logins([codex]) == {codex.home: Login.MISSING}
 
 
 def test_missing_home_is_not_checked(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -103,6 +112,7 @@ def test_login_command_selects_the_home(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
     assert login_command(default) == "env -u CLAUDE_CONFIG_DIR claude auth login"
     assert login_command(other) == "CLAUDE_CONFIG_DIR='/a b/.claude-x' claude auth login"
+    assert login_command(Source(agent=Agent.ANTIGRAVITY, home=Path("/h/.gemini"), group="x")) == "agy login"
     assert login_command(codex) == "CODEX_HOME=/h/.codex codex login"
 
 

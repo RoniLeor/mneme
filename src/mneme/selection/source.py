@@ -10,6 +10,7 @@ class Agent(StrEnum):
 
     CLAUDE = "claude"
     CODEX = "codex"
+    ANTIGRAVITY = "antigravity"
 
 
 @dataclass(frozen=True)
@@ -22,8 +23,8 @@ class Source:
 
     @property
     def name(self) -> str:
-        """Return the home folder name without its leading dot."""
-        return self.home.name.lstrip(".")
+        """Return the home folder name without its leading dot. Antigravity uses ~/.gemini."""
+        return self.agent if self.agent is Agent.ANTIGRAVITY else self.home.name.lstrip(".")
 
     @property
     def title(self) -> str:

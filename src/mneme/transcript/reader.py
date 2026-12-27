@@ -8,10 +8,14 @@ from typing import Any
 
 from mneme.selection import Agent
 
-from . import claude, codex
+from . import antigravity, claude, codex
 from .message import Batch, Session, clean
 
-FORMATS: dict[Agent, ModuleType] = {Agent.CLAUDE: claude, Agent.CODEX: codex}
+FORMATS: dict[Agent, ModuleType] = {
+    Agent.CLAUDE: claude,
+    Agent.CODEX: codex,
+    Agent.ANTIGRAVITY: antigravity,
+}
 PATTERNS: dict[Agent, str] = {Agent.CLAUDE: "projects/*/*.jsonl", Agent.CODEX: "sessions/**/*.jsonl"}
 
 MALFORMED: tuple[type[Exception], ...] = (AttributeError, KeyError, TypeError)

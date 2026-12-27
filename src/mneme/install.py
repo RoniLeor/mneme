@@ -4,13 +4,18 @@ import json
 import re
 import shlex
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from mneme.selection import Agent, Source
 from mneme.store import write_atomic
 
-SETTINGS: dict[Agent, str] = {Agent.CLAUDE: "settings.json", Agent.CODEX: "hooks.json"}
+SETTINGS: dict[Agent, str] = {
+    Agent.CLAUDE: "settings.json",
+    Agent.CODEX: "hooks.json",
+    Agent.ANTIGRAVITY: "config/hooks.json",
+}
 SEARCH_RULE: re.Pattern[str] = re.compile(r"Bash\(mneme search --group [\w.-]+:\*\)")
 
 
@@ -31,9 +36,10 @@ def plan_hooks(sources: tuple[Source, ...], executable: Path) -> dict[Path, dict
             settings: dict[str, Any] = json.loads(path.read_text()) if path.exists() else {}
         except (OSError, ValueError) as error:
             raise ValueError(f"Cannot read {path}: {error}") from error
-        changed: bool = _add_hooks(
-            settings=settings, command=f"{shlex.quote(str(executable))} hook {source.agent}"
+        add: Callable[[dict[str, Any], str], bool] = (
+            _add_antigravity_hook if source.agent is Agent.ANTIGRAVITY else _add_hooks
         )
+        changed: bool = add(settings, f"{shlex.quote(str(executable))} hook {source.agent}")
         if source.agent is Agent.CLAUDE:
             changed |= _allow_search(settings=settings, group=source.group)
         if changed:
@@ -65,6 +71,14 @@ def _add_hooks(settings: dict[str, Any], command: str) -> bool:
     for event in missing:
         hooks.setdefault(event, []).append(wanted[event])
     return bool(missing)
+
+
+def _add_antigravity_hook(settings: dict[str, Any], command: str) -> bool:
+    """Set the hook under its own name, and return whether the settings changed."""
+    wanted: dict[str, Any] = {"SessionStart": [{"type": "command", "command": command, "timeout": 10}]}
+    changed: bool = settings.get("mneme") != wanted
+    settings["mneme"] = wanted
+    return changed
 
 
 def _allow_search(settings: dict[str, Any], group: str) -> bool:
