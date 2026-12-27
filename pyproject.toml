@@ -3,6 +3,7 @@ name = "mneme"
 version = "0.1.0"
 description = "Short automatic memory for Claude Code and Codex, isolated per subscription."
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "questionary>=2.1.1",
