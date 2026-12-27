@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/mneme.svg" alt="Mneme" width="440">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/mneme.svg">
+    <img src="docs/intro.svg" alt="Mneme" width="560">
+  </picture>
 </p>
 
 <h1 align="center">Automatic memory for Claude Code, Codex, and Antigravity</h1>

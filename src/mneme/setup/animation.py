@@ -5,10 +5,11 @@ import shutil
 from time import sleep
 from typing import TextIO
 
-from .particle import HEIGHT, WIDTH, Pixels, pixels
+from .particle import HEIGHT, WIDTH, pixels
+from .shape import Pixels
 from .style import is_plain
 
-FRAMES: int = 75
+FRAMES: int = 96
 FRAME_SECONDS: float = 1 / 30
 
 

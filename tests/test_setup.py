@@ -8,7 +8,8 @@ import pytest
 from mneme.selection import Agent, Source
 from mneme.setup.animation import frame, play
 from mneme.setup.login import Login, check_logins, login_command
-from mneme.setup.particle import HEIGHT, PARTICLES, WIDTH, pixels
+from mneme.setup.particle import HEIGHT, PLAYED, WIDTH, pixels
+from mneme.setup.shape import LOGO, Pixels
 from mneme.setup.wizard import find_sources
 
 
@@ -116,15 +117,24 @@ def test_login_command_selects_the_home(monkeypatch: pytest.MonkeyPatch, tmp_pat
     assert login_command(codex) == "CODEX_HOME=/h/.codex codex login"
 
 
-def test_animation_forms_the_word() -> None:
-    """The last picture has every pixel of the word, and the first has none in place."""
-    word: set[tuple[int, int]] = {(particle.x, particle.y) for particle in PARTICLES}
+def test_animation_ends_with_the_calm_logo() -> None:
+    """The last picture is the exact logo, and the first has no pixel in place."""
+    canvas: Pixels = pixels(1)
 
-    assert word <= pixels(1).keys()
-    assert not word <= pixels(0).keys()
+    assert {place: canvas[place] for place in LOGO} == LOGO
+    assert not any(pixels(0).get(place) == color for place, color in LOGO.items())
 
 
-@pytest.mark.parametrize("progress", [0, 0.3, 0.7, 1])
+def test_strings_play_after_the_logo_forms() -> None:
+    """The sound moves the strings and then the letters."""
+    formed, start, end = (pixels(progress).keys() for progress in (PLAYED, 0.72, 0.9))
+
+    assert LOGO.keys() <= formed
+    assert not {place for place in LOGO if place[0] > 60} - start
+    assert {place for place in LOGO if place[0] > 60} - end
+
+
+@pytest.mark.parametrize("progress", [0, 0.3, 0.6, 0.75, 0.9, 1])
 def test_frame_has_a_fixed_size(progress: float) -> None:
     """Pixels outside the picture never move the cursor."""
     lines: list[str] = frame(progress).split("\n")
