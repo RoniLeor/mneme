@@ -1,4 +1,4 @@
-"""Find the installed agents and ask which of them share memory."""
+"""Find the installed agents and ask which memory each one uses."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -8,8 +8,10 @@ from questionary import Choice
 from mneme.selection import Agent, Source
 
 from .login import Login
-from .prompt import pick_many, pick_one
+from .prompt import Action, pick_many, pick_one
 from .style import ICONS
+
+PURPOSES: tuple[str, ...] = ("work", "personal")
 
 
 def find_sources(home: Path) -> list[Source]:
@@ -33,43 +35,59 @@ def find_sources(home: Path) -> list[Source]:
 def merge_sources(found: list[Source], current: tuple[Source, ...]) -> list[Source]:
     """Add new folders to the configured ones, in the order of the agent list."""
     known: set[Path] = {source.home for source in current}
-    merged: list[Source] = [*current, *(source for source in found if source.home not in known)]
-    return sorted(merged, key=lambda source: (list(Agent).index(source.agent), source.name))
+    new: list[Source] = [source for source in found if source.home not in known]
+    names: set[str] = {source.name for source in [*current, *new]}
+    safe: list[Source] = [replace(source, group=_safe_group(source, current, names)) for source in current]
+    return sorted([*safe, *new], key=lambda source: (list(Agent).index(source.agent), source.name))
 
 
 def choose_agents(
-    sources: list[Source], current: tuple[Source, ...], logins: dict[Path, Login]
+    sources: list[Source], checked: list[Source], new: list[Source], logins: dict[Path, Login], above: str
 ) -> list[Source]:
-    """Ask which agents get a memory. A second setup starts with the saved selection."""
+    """Ask which agents get a memory, and show how each one is set now."""
     width: int = max(len(source.title) for source in sources)
+    path_width: int = max(len(short_path(source.home)) for source in sources)
     choices: list[Choice] = [
         Choice(
             title=[
                 (f"class:{source.agent}", f"{ICONS[source.agent]:<3}"),
                 ("class:text", f"{source.title:<{width}}  "),
-                ("class:detail", short_path(source.home)),
-                (
-                    "class:warning",
-                    "" if logins[source.home] is Login.SIGNED_IN else f"  {logins[source.home]}",
-                ),
+                ("class:detail", f"{short_path(source.home):<{path_width}}  "),
+                ("class:warning", "new  ")
+                if source in new
+                else ("class:detail", f"{group_title(source.group, source=source, sources=sources)}  "),
+                ("class:warning", "" if logins[source.home] is Login.SIGNED_IN else logins[source.home]),
             ],
             value=source,
-            checked=not current or source in current,
+            checked=source in checked,
         )
         for source in sources
     ]
-    return pick_many("Which agents should have a memory?", choices=choices)
+    return pick_many("Which agents should have a memory?", choices=choices, above=above)
 
 
-def choose_groups(sources: list[Source]) -> tuple[Source, ...]:
-    """Ask for each source whether it shares memory with an agent that comes before it."""
-    chosen: list[Source] = []
-    for source in sources:
-        partners: list[Source] = [option for option in chosen if option.agent is not source.agent]
-        is_first: bool = source.agent is Agent.CLAUDE
-        group: str = source.group if is_first else _choose_group(source=source, partners=partners)
-        chosen.append(replace(source, group=group))
-    return tuple(chosen)
+def choose_group(source: Source, sources: list[Source], default: str, above: str) -> str | Action:
+    """Ask which memory an agent uses. Agents with the same answer share it."""
+    groups: list[str] = list(dict.fromkeys([*PURPOSES, source.group, source.name]))
+    choices: list[Choice] = [
+        Choice(title=group_title(group, source=source, sources=sources), value=group) for group in groups
+    ]
+    return pick_one(
+        f"Memory for {source.title} ({short_path(source.home)})?",
+        choices=[*choices, Choice(title="← Back", value=Action.BACK)],
+        default=default,
+        above=above,
+    )
+
+
+def group_title(group: str, source: Source, sources: list[Source]) -> str:
+    """Return a readable name for the memory of an agent."""
+    if group in PURPOSES:
+        return group.capitalize()
+    if group == source.name:
+        return "Its own"
+    partners: list[str] = [other.title for other in sources if other.group == group and other != source]
+    return f"As now, with {' + '.join(partners)}" if partners else f"As now, {group}"
 
 
 def short_path(path: Path) -> str:
@@ -78,19 +96,13 @@ def short_path(path: Path) -> str:
     return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
 
 
-def _choose_group(source: Source, partners: list[Source]) -> str:
-    """Return the group of the selected partners, or the source's own name."""
-    groups: dict[str, str] = {}
-    for option in partners:
-        groups[option.group] = " + ".join(filter(None, (groups.get(option.group), option.title)))
-    if source.name in groups:
-        raise ValueError(
-            f"The group of {groups[source.name]} is named {source.name}, the same as {short_path(source.home)}"
-        )
-    if not groups:
-        return source.name
-
-    choices: list[Choice] = [Choice(title="Keep separate", value=source.name)]
-    choices += [Choice(title=f"Share with {titles}", value=group) for group, titles in groups.items()]
-    current: str = source.group if source.group in groups else source.name
-    return pick_one(f"Should {source.title} share memory?", choices=choices, default=current)
+def _safe_group(source: Source, current: tuple[Source, ...], names: set[str]) -> str:
+    """Rename a shared group with the name of an agent, so that "Its own" can never join it."""
+    group: str = source.group
+    used: list[str] = [other.group for other in current]
+    is_own: bool = group == source.name and used.count(group) == 1
+    if is_own or group not in names:
+        return group
+    while group in names or group in used:
+        group += "-shared"
+    return group

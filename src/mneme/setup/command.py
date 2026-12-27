@@ -11,13 +11,13 @@ from mneme.selection import Agent, Config, Source, format_config, load_config
 from mneme.store import write_atomic
 
 from .animation import play
+from .flow import ask_sources
 from .login import STATUS, Login, check_logins, login_command
-from .prompt import confirm
-from .style import GRAY, GREEN, YELLOW, label, paint
-from .wizard import choose_agents, choose_groups, find_sources, merge_sources, short_path
+from .style import GRAY, GREEN, ICONS, YELLOW, label, paint
+from .wizard import find_sources, merge_sources, short_path
 
 
-def run_setup(path: Path) -> None:
+def run_setup(path: Path, data: Path) -> None:
     """Ask the questions. Write nothing before the last confirmation."""
     executable: str | None = shutil.which("mneme")
     if executable is None or not is_interactive():
@@ -31,24 +31,31 @@ def run_setup(path: Path) -> None:
             "No Claude Code, Codex, or Antigravity folder found. Start one of them once, then try again."
         )
 
+    since: datetime = current.since if current else datetime.now(UTC).replace(microsecond=0)
+
+    def review(selected: tuple[Source, ...]) -> str:
+        """Check the selection and describe what changes."""
+        config: Config = Config(since=since, sources=selected)
+        files: list[Path] = list(plan_hooks(config.sources, executable=Path(executable)))
+        moved: list[Source] = [
+            source
+            for source in selected
+            if source not in sources and any((data / source.name).glob("*/sessions/*.md"))
+        ]
+        return _review_text(config=config, moved=moved, files=files)
+
     try:
         logins: dict[Path, Login] = _welcome(sources)
-        selected: list[Source] = choose_agents(sources=sources, current=known, logins=logins)
-        if len({source.agent for source in selected}) > 1:
-            print()
-        since: datetime = current.since if current else datetime.now(UTC).replace(microsecond=0)
-        config: Config = Config(since=since, sources=choose_groups(selected))
-        updates: dict[Path, dict[str, object]] = plan_hooks(config.sources, executable=Path(executable))
-        _show_review(config=config, files=list(updates))
-        if not confirm("Save this setup?"):
-            raise SystemExit("  Nothing changed.")
-    except ValueError as error:
-        raise SystemExit(f"  {error}. Nothing changed.") from error
+        config: Config = Config(
+            since=since, sources=ask_sources(sources=sources, known=known, logins=logins, review=review)
+        )
     except (EOFError, KeyboardInterrupt):
         raise SystemExit("\n  Nothing changed.") from None
 
-    save_hooks(updates)
+    save_hooks(plan_hooks(config.sources, executable=Path(executable)))
     write_atomic(path=path, text=format_config(config))
+    for group in dict.fromkeys(source.group for source in config.sources):
+        print(f"  {paint('  +  ', GRAY).join(label(source) for source in config.group(group))}")
     print(f"\n  {paint('✓', GREEN)} Mneme is ready. Work as usual, it runs in the background.\n")
     _show_next_steps(config=config, logins=logins)
 
@@ -75,19 +82,22 @@ def _load_current(path: Path) -> Config | None:
         raise SystemExit(f"Cannot read {path}: {error}. Correct or delete it, then try again.") from error
 
 
-def _show_review(config: Config, files: list[Path]) -> None:
-    """Print the memory groups and the agent files that change."""
-    print()
+def _review_text(config: Config, moved: list[Source], files: list[Path]) -> str:
+    """Return the memory groups, the agent files that change, and the effects to know."""
+    lines: list[str] = []
     for group in dict.fromkeys(source.group for source in config.sources):
         members: list[Source] = config.group(group)
-        names: str = paint("  +  ", GRAY).join(label(source) for source in members)
-        print(f"  {names}  {paint('shared memory' if len(members) > 1 else 'own memory', GRAY)}")
+        names: str = "  +  ".join(f"{ICONS[source.agent]} {source.title}" for source in members)
+        lines.append(f"{names}  ({'shared memory' if len(members) > 1 else 'own memory'})")
     if files:
-        print("\n  Mneme updates these files and keeps a .mneme.bak copy:")
-        print("\n".join(paint(f"    {short_path(file)}", GRAY) for file in files))
+        lines += ["", "Mneme updates these files and keeps a .mneme.bak copy:"]
+        lines += [f"  {short_path(file)}" for file in files]
+    lines.append("")
     if any(source.agent is Agent.CLAUDE for source in config.sources):
-        print("\n  Claude can then search its own and shared memory without asking.")
-    print()
+        lines.append("Claude can then search its own and shared memory without asking.")
+    if moved:
+        lines.append(f"The earlier notes move too: {', '.join(source.title for source in moved)}.")
+    return "".join(f"  {line}\n" for line in [*lines, ""])
 
 
 def _show_next_steps(config: Config, logins: dict[Path, Login]) -> None:

@@ -28,12 +28,12 @@ curl -fsSL https://raw.githubusercontent.com/RoniLeor/mneme/main/install.sh | sh
 ```
 
 This installs [uv](https://docs.astral.sh/uv/) if it is missing, installs Mneme, and opens the setup.
-Select your agents, and choose which ones share memory. That is all for Claude.
+Select your agents, and choose **Work**, **Personal**, or its own memory for each one. That is all for Claude.
 For Codex, open `/hooks` once in each account and trust the two Mneme hooks. Codex requires this approval from you.
 For Antigravity, [install its `agy` command](https://antigravity.google/docs/install/) and sign in. It writes the notes, also for the desktop app.
 
 <p align="center">
-  <img src="docs/setup.gif" alt="Mneme setup: select the agents, choose which ones share memory, and save" width="720">
+  <img src="docs/setup.gif" alt="Mneme setup: select the agents, choose work or personal memory for each one, and save" width="720">
 </p>
 
 You need macOS or Linux, and `git`.

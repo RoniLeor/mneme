@@ -81,6 +81,16 @@ def test_search_refuses_a_second_group(
         run(monkeypatch, "search", "--group", "a", "word", *second)
 
 
+def test_unknown_group_names_no_other_group(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """An agent cannot learn the name of another account's memory."""
+    source: str = '[[sources]]\nagent = "claude"\nhome = "/x/.claude"\ngroup = "private"\n'
+    (tmp_path / "sources.toml").write_text(f"since = 2026-01-01T00:00:00Z\n{source}")
+
+    with pytest.raises(SystemExit, match="Start a new session") as error:
+        run(monkeypatch, "search", "--group", "old", "word")
+    assert "private" not in str(error.value)
+
+
 def test_hooks_do_not_load_the_menu_library() -> None:
     """Every session start runs the command, so it must load quickly."""
     code: str = "import sys, mneme.cli; print('questionary' in sys.modules)"

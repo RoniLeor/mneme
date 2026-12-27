@@ -30,7 +30,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     if args.command == "setup":
         # The menu library is slow to load, and hooks run at every session start.
-        import_module("mneme.setup.command").run_setup(CONFIG)
+        import_module("mneme.setup.command").run_setup(path=CONFIG, data=DATA)
         return
     if not CONFIG.exists():
         raise SystemExit("Run `mneme setup` first.")
@@ -54,7 +54,7 @@ def main() -> None:
                 raise SystemExit("Search one group at a time.")
             roots: list[Path] = [DATA / member.name for member in config.group(args.group[0])]
             if not roots:
-                raise SystemExit(f"Unknown group. Use one of: {', '.join({s.group for s in config.sources})}")
+                raise SystemExit("This memory was renamed or removed. Start a new session.")
             print("\n\n".join(search_notes(roots=roots, words=args.words)) or "No match.")
 
 
