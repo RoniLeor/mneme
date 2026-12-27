@@ -7,6 +7,8 @@ from .source import Agent
 
 LUNA: re.Pattern[str] = re.compile(r'"gpt-(\d+(?:\.\d+)*)-luna"')
 DEFAULT_LUNA: str = "6"
+# A company can map the name "haiku" to a model that the account refuses.
+FALLBACK_HAIKU: str = "claude-haiku-5-5"
 
 
 def select_model(agent: Agent, home: Path) -> str:

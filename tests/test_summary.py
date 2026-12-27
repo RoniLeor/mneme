@@ -131,6 +131,14 @@ def test_default_claude_home_is_not_set(calls: list[dict[str, Any]]) -> None:
     assert "CLAUDE_CONFIG_DIR" not in calls[0]["env"]
 
 
+def test_refused_haiku_has_a_fallback(calls: list[dict[str, Any]], tmp_path: Path) -> None:
+    """The account's own Haiku comes first."""
+    run_model(agent=Agent.CLAUDE, home=tmp_path, prompt="text")
+
+    command: list[str] = calls[0]["command"]
+    assert command[2:6] == ["--model", "haiku", "--fallback-model", "claude-haiku-5-5"]
+
+
 @pytest.mark.parametrize(
     "script",
     [

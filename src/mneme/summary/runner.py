@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from mneme.selection import Agent, select_model
+from mneme.selection import FALLBACK_HAIKU, Agent, select_model
 
 from .antigravity import run_antigravity
 from .process import check, execute
@@ -61,7 +61,8 @@ def run_model(agent: Agent, home: Path, prompt: str) -> str:
 def _claude(model: str) -> list[str]:
     """Build a Claude command without tools, settings, hooks, or saved sessions."""
     return [
-        *("claude", "--print", "--model", model, "--effort", "low", "--tools", ""),
+        *("claude", "--print", "--model", model, "--fallback-model", FALLBACK_HAIKU),
+        *("--effort", "low", "--tools", ""),
         *("--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands"),
         *("--no-session-persistence", "--system-prompt-file", str(INSTRUCTIONS)),
     ]
