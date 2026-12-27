@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/mneme-dark.svg">
-    <img src="docs/mneme-light.svg" alt="Mneme" width="440">
-  </picture>
+  <img src="docs/mneme.svg" alt="Mneme" width="440">
 </p>
 
 <h1 align="center">A short automatic memory for Claude Code and Codex.</h1>
