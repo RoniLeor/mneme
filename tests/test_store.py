@@ -45,15 +45,15 @@ def test_search_prefers_headlines(tmp_path: Path, words: list[str], expected: li
     assert [result.splitlines()[0] for result in results] == expected
 
 
-def test_search_result_shows_details_and_source(tmp_path: Path) -> None:
+def test_search_result_shows_details_and_account(tmp_path: Path) -> None:
     """A result has the headline, the project, the session, and the details."""
     memory: Memory = Memory(tmp_path)
     memory.save(project=APP, session="one", notes=Notes(session="# Fix lock\n- cause", project="p"))
 
-    headline, source, details = search_notes(roots=[tmp_path], words=["lock"])[0].splitlines()
+    headline, account, details = search_notes(roots=[tmp_path], words=["lock"])[0].splitlines()
 
     assert (headline, details) == ("# Fix lock", "- cause")
-    assert source.endswith(f"/{APP.slug} | one")
+    assert account.endswith(f"/{APP.slug} | one")
 
 
 def test_search_finds_a_project_with_special_characters(tmp_path: Path) -> None:

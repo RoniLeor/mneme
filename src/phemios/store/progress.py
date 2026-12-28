@@ -16,7 +16,7 @@ class Progress:
 
 
 class ProgressLog:
-    """Progress of every transcript in one source."""
+    """Progress of every transcript in one account."""
 
     def __init__(self, path: Path) -> None:
         """Load the saved progress."""

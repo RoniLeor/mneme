@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from conftest import append, claude_record
 
-from phemios.selection import Agent, Source
+from phemios.selection import Account, Agent
 from phemios.transcript import Batch, Session, find_sessions, open_session, read_batch
 from phemios.transcript.message import MESSAGE_LIMIT, clean
 
@@ -177,9 +177,9 @@ def test_long_message_is_marked() -> None:
 
 
 def test_linked_sessions_of_another_home_are_skipped(
-    claude_session: Path, claude: Source, tmp_path: Path
+    claude_session: Path, claude: Account, tmp_path: Path
 ) -> None:
-    """A link cannot copy notes from one source to another."""
+    """A link cannot copy notes from one account to another."""
     other: Path = tmp_path / ".claude-b"
     other.mkdir()
     (other / "projects").symlink_to(claude.home / "projects")

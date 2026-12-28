@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from phemios.selection import Agent, Config, Project, Source, select_project, select_source
+from phemios.selection import Account, Agent, Config, Project, select_account, select_project
 from phemios.store import Memory, recent_headlines, repeated_lessons
 
 HOME_VARIABLES: dict[Agent, str] = {Agent.CLAUDE: "CLAUDE_CONFIG_DIR", Agent.CODEX: "CODEX_HOME"}
@@ -18,25 +18,25 @@ def handle_event(agent: Agent, event: dict[str, Any], config: Config, data: Path
     """Start a background sweep and return the context for a new session."""
     transcript: str | None = event.get("transcript_path")
     location: Path = (Path(transcript) if transcript else _home(agent)).expanduser().resolve()
-    source: Source | None = select_source(sources=config.sources, agent=agent, path=location)
-    if source is None:
+    account: Account | None = select_account(accounts=config.accounts, agent=agent, path=location)
+    if account is None:
         return ""
 
     if event["hook_event_name"] == "SessionEnd":
-        _start_sweep(source=source, root=data / source.name, ended=location if transcript else None)
+        _start_sweep(account=account, root=data / account.name, ended=location if transcript else None)
         return ""
 
-    members: list[Source] = config.group(source.group)
+    members: list[Account] = config.group(account.group)
     for member in members:
-        _start_sweep(source=member, root=data / member.name, ended=None)
+        _start_sweep(account=member, root=data / member.name, ended=None)
     project: Project = select_project(Path(event["cwd"]))
     notes: str = _notes(members=members, project=project, data=data)
     habits: str = _habits([data / member.name for member in members])
-    others: str = _others(members=members, project=project) if len(members) < len(config.sources) else ""
+    others: str = _others(members=members, project=project) if len(members) < len(config.accounts) else ""
     return "\n\n".join(part for part in (notes, habits, others) if part)
 
 
-def _others(members: list[Source], project: Project) -> str:
+def _others(members: list[Account], project: Project) -> str:
     """Tell the agent which agents share this memory, and to read other accounts only on request."""
     group: str = members[0].group
     names: str = ", ".join(member.name for member in members)
@@ -61,7 +61,7 @@ def _habits(roots: list[Path]) -> str:
     )
 
 
-def _notes(members: list[Source], project: Project, data: Path) -> str:
+def _notes(members: list[Account], project: Project, data: Path) -> str:
     """Join the memos of a group, newest first, and tell the agent how to recall more."""
     memos: list[tuple[date, str, str]] = []
     for member in members:
@@ -92,9 +92,9 @@ def _home(agent: Agent) -> Path:
     return Path(os.environ.get(HOME_VARIABLES[agent]) or Path.home() / f".{agent}")
 
 
-def _start_sweep(source: Source, root: Path, ended: Path | None) -> None:
+def _start_sweep(account: Account, root: Path, ended: Path | None) -> None:
     """Start a detached process that never imports code from the project folder."""
-    command: list[str] = [sys.executable, "-P", "-m", "phemios.cli", "sweep", "--source", source.name]
+    command: list[str] = [sys.executable, "-P", "-m", "phemios.cli", "sweep", "--account", account.name]
     if ended:
         command += ["--ended", str(ended)]
     root.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,4 @@
-"""Check source, model, and project selection."""
+"""Check account, model, and project selection."""
 
 import subprocess
 from datetime import UTC, datetime
@@ -7,22 +7,22 @@ from pathlib import Path
 import pytest
 
 from phemios.selection import (
+    Account,
     Agent,
     Config,
-    Source,
     format_config,
     load_config,
+    select_account,
     select_model,
     select_project,
-    select_source,
 )
 
 SINCE: datetime = datetime(2026, 12, 26, tzinfo=UTC)
 
 
-def source(home: str | Path, agent: Agent = Agent.CLAUDE, group: str = "work") -> Source:
-    """Build a source."""
-    return Source(agent=agent, home=Path(home), group=group)
+def account(home: str | Path, agent: Agent = Agent.CLAUDE, group: str = "work") -> Account:
+    """Build an account."""
+    return Account(agent=agent, home=Path(home), group=group)
 
 
 @pytest.mark.parametrize(
@@ -35,15 +35,15 @@ def source(home: str | Path, agent: Agent = Agent.CLAUDE, group: str = "work") -
         ("/other/x", None),
     ],
 )
-def test_path_selects_its_own_source(path: str, expected: str | None) -> None:
+def test_path_selects_its_own_account(path: str, expected: str | None) -> None:
     """Similar names stay separate, and other folders or agents are ignored."""
-    sources: tuple[Source, ...] = (
-        source("/h/.claude"),
-        source("/h/.claude-personal"),
-        source("/h/.codex", agent=Agent.CODEX),
+    accounts: tuple[Account, ...] = (
+        account("/h/.claude"),
+        account("/h/.claude-personal"),
+        account("/h/.codex", agent=Agent.CODEX),
     )
 
-    selected: Source | None = select_source(sources=sources, agent=Agent.CLAUDE, path=Path(path))
+    selected: Account | None = select_account(accounts=accounts, agent=Agent.CLAUDE, path=Path(path))
 
     assert (selected.name if selected else None) == expected
 
@@ -55,8 +55,8 @@ def test_symlink_selects_real_owner(tmp_path: Path) -> None:
         (root / name).mkdir()
     (root / "p/link").symlink_to(root / "e")
 
-    selected: Source | None = select_source(
-        sources=(source(root / "p"), source(root / "e")), agent=Agent.CLAUDE, path=root / "p/link/x.jsonl"
+    selected: Account | None = select_account(
+        accounts=(account(root / "p"), account(root / "e")), agent=Agent.CLAUDE, path=root / "p/link/x.jsonl"
     )
 
     assert selected and selected.name == "e"
@@ -64,22 +64,22 @@ def test_symlink_selects_real_owner(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("other", ["/h/p", "/h/p/nested", "/x/P"])
 def test_shared_home_or_name_is_rejected(other: str) -> None:
-    """Two sources cannot use one folder or one storage name."""
+    """Two accounts cannot use one folder or one storage name."""
     with pytest.raises(ValueError, match="separate"):
-        Config(since=SINCE, sources=(source("/h/p"), source(other)))
+        Config(since=SINCE, accounts=(account("/h/p"), account(other)))
 
 
 @pytest.mark.parametrize("group", ["", "../x", "a b"])
 def test_unsafe_group_is_rejected(group: str) -> None:
     """Group names are safe in commands."""
     with pytest.raises(ValueError, match="Names"):
-        Config(since=SINCE, sources=(source("/h/p", group=group),))
+        Config(since=SINCE, accounts=(account("/h/p", group=group),))
 
 
 def test_config_is_saved_and_loaded(tmp_path: Path) -> None:
     """A saved configuration is read without changes."""
     config: Config = Config(
-        since=SINCE, sources=(source('/h "q" 😀/.claude'), source("/h/.codex", agent=Agent.CODEX))
+        since=SINCE, accounts=(account('/h "q" 😀/.claude'), account("/h/.codex", agent=Agent.CODEX))
     )
     path: Path = tmp_path / "sources.toml"
     path.write_text(format_config(config))
@@ -87,6 +87,21 @@ def test_config_is_saved_and_loaded(tmp_path: Path) -> None:
     assert load_config(path) == config
     assert [item.name for item in config.group("work")] == ["claude", "codex"]
     assert config.group("other") == []
+
+
+def test_installed_configuration_keeps_its_format(tmp_path: Path) -> None:
+    """The file of an earlier version is read, and saving it changes nothing."""
+    text: str = (
+        "# Sources with the same group read each other's notes.\n"
+        "# Sessions that last changed before this time are never summarized.\n"
+        "since = 2026-12-26T00:00:00+00:00\n\n"
+        '[[sources]]\nagent = "claude"\nhome = "/h/.claude"\ngroup = "work"\n'
+    )
+    path: Path = tmp_path / "sources.toml"
+    path.write_text(text)
+
+    assert load_config(path) == Config(since=SINCE, accounts=(account("/h/.claude"),))
+    assert format_config(load_config(path)) == text
 
 
 def test_since_must_be_a_time(tmp_path: Path) -> None:

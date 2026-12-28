@@ -10,7 +10,7 @@ from prompt_toolkit.formatted_text import ANSI
 from prompt_toolkit.layout import FormattedTextControl, HSplit, Layout, Window
 from questionary import Choice, Question, Style
 
-from phemios.selection import Source
+from phemios.selection import Account
 
 # Some terminals do not report the cursor position, and the library then prints a warning.
 os.environ.setdefault("PROMPT_TOOLKIT_NO_CPR", "1")
@@ -43,8 +43,8 @@ class Action(Enum):
     CANCEL = auto()
 
 
-def pick_many(message: str, choices: Sequence[Choice], above: str = "") -> list[Source]:
-    """Return the checked sources. At least one is required."""
+def pick_many(message: str, choices: Sequence[Choice], above: str = "") -> list[Account]:
+    """Return the checked accounts. At least one is required."""
     question: Question = questionary.checkbox(
         message,
         choices=choices,

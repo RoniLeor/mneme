@@ -14,8 +14,8 @@ class Agent(StrEnum):
 
 
 @dataclass(frozen=True)
-class Source:
-    """One agent home. Sources of the same group read each other's notes."""
+class Account:
+    """One agent home. Accounts of the same group read each other's notes."""
 
     agent: Agent
     home: Path
@@ -33,9 +33,10 @@ class Source:
         return words[:1].upper() + words[1:]
 
 
-def select_source(sources: tuple[Source, ...], agent: Agent, path: Path) -> Source | None:
-    """Return the source whose home contains the path."""
+def select_account(accounts: tuple[Account, ...], agent: Agent, path: Path) -> Account | None:
+    """Return the account whose home contains the path."""
     resolved: Path = path.expanduser().resolve()
     return next(
-        (source for source in sources if source.agent is agent and resolved.is_relative_to(source.home)), None
+        (account for account in accounts if account.agent is agent and resolved.is_relative_to(account.home)),
+        None,
     )

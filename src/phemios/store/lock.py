@@ -1,4 +1,4 @@
-"""Allow one sweep at a time for each source."""
+"""Allow one sweep at a time for each account."""
 
 import fcntl
 from collections.abc import Generator

@@ -16,10 +16,10 @@ from prompt_toolkit.output import DummyOutput
 from questionary import Choice
 
 from phemios import cli
-from phemios.selection import Agent, Config, Source, format_config, load_config, select_project
+from phemios.selection import Account, Agent, Config, format_config, load_config, select_project
 from phemios.setup import command, prompt
 from phemios.setup.login import Login
-from phemios.setup.wizard import choose_agents, merge_sources
+from phemios.setup.wizard import choose_agents, merge_accounts
 from phemios.store import Memory
 from phemios.summary import Notes
 
@@ -45,7 +45,7 @@ def config(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def press(
-    monkeypatch: pytest.MonkeyPatch, claude: Source, codex: Source, tmp_path: Path, config: Path
+    monkeypatch: pytest.MonkeyPatch, claude: Account, codex: Account, tmp_path: Path, config: Path
 ) -> Iterator[Press]:
     """Run the setup with typed keys inside a temporary home."""
     (claude.home / "settings.json").write_text("{}")
@@ -53,7 +53,9 @@ def press(
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr("phemios.setup.command.shutil.which", lambda _: "/bin/phemios")
     monkeypatch.setattr(command, "is_interactive", lambda: True)
-    monkeypatch.setattr(command, "check_logins", lambda sources: {s.home: Login.SIGNED_IN for s in sources})
+    monkeypatch.setattr(
+        command, "check_logins", lambda accounts: {account.home: Login.SIGNED_IN for account in accounts}
+    )
     with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
 
         def run(keys: str) -> None:
@@ -64,12 +66,12 @@ def press(
 
 
 def test_new_agents_stay_separate_by_default(
-    press: Press, config: Path, claude: Source, codex: Source
+    press: Press, config: Path, claude: Account, codex: Account
 ) -> None:
     """Sharing always needs a choice."""
     press(ENTER + OWN + OWN + SAVE)
 
-    assert load_config(config).sources == (claude, codex)
+    assert load_config(config).accounts == (claude, codex)
 
 
 def test_last_line_says_how_to_start(press: Press, capsys: pytest.CaptureFixture[str]) -> None:
@@ -82,7 +84,7 @@ def test_last_line_says_how_to_start(press: Press, capsys: pytest.CaptureFixture
 
 
 def test_work_and_personal_never_mix(
-    press: Press, config: Path, claude: Source, codex: Source, tmp_path: Path
+    press: Press, config: Path, claude: Account, codex: Account, tmp_path: Path
 ) -> None:
     """Two accounts of each agent use two memories."""
     homes: list[Path] = [tmp_path.resolve() / name for name in (".claude-home", ".codex-home")]
@@ -94,12 +96,12 @@ def test_work_and_personal_never_mix(
     press(ENTER + WORK + PERSONAL + WORK + PERSONAL + SAVE)
 
     saved: Config = load_config(config)
-    assert [source.home for source in saved.group("work")] == [claude.home, codex.home]
-    assert [source.home for source in saved.group("personal")] == homes
+    assert [account.home for account in saved.group("work")] == [claude.home, codex.home]
+    assert [account.home for account in saved.group("personal")] == homes
 
 
 def test_agents_can_share_and_separate_again(
-    press: Press, config: Path, claude: Source, codex: Source
+    press: Press, config: Path, claude: Account, codex: Account
 ) -> None:
     """The second setup starts with the saved choice and keeps the start time."""
     press(ENTER + WORK + WORK + SAVE)
@@ -108,9 +110,9 @@ def test_agents_can_share_and_separate_again(
     unchanged: Config = load_config(config)
     press(ENTER + (DOWN * 2 + ENTER) * 2 + SAVE)
 
-    assert shared.sources == (replace(claude, group="work"), replace(codex, group="work"))
+    assert shared.accounts == (replace(claude, group="work"), replace(codex, group="work"))
     assert unchanged == shared
-    assert load_config(config) == Config(since=shared.since, sources=(claude, codex))
+    assert load_config(config) == Config(since=shared.since, accounts=(claude, codex))
 
 
 @pytest.mark.parametrize(
@@ -122,31 +124,31 @@ def test_agents_can_share_and_separate_again(
     ],
 )
 def test_back_repeats_the_question(
-    press: Press, config: Path, claude: Source, codex: Source, keys: str
+    press: Press, config: Path, claude: Account, codex: Account, keys: str
 ) -> None:
     """A person can go back from each step, and the earlier answer is selected."""
     press(keys)
 
-    assert load_config(config).sources == (replace(claude, group="work"), codex)
+    assert load_config(config).accounts == (replace(claude, group="work"), codex)
 
 
-def test_left_out_agent_stays_left_out(press: Press, config: Path, codex: Source) -> None:
+def test_left_out_agent_stays_left_out(press: Press, config: Path, codex: Account) -> None:
     """The next setup shows the agent, but does not select it again."""
     press(" " + ENTER + OWN + SAVE)
     press(ENTER + OWN + SAVE)
 
-    assert load_config(config).sources == (codex,)
+    assert load_config(config).accounts == (codex,)
 
 
-def test_one_agent_is_required(press: Press, config: Path, claude: Source) -> None:
+def test_one_agent_is_required(press: Press, config: Path, claude: Account) -> None:
     """Enter with no selection does not continue."""
     press(" " + DOWN + " " + ENTER + UP + " " + ENTER + OWN + SAVE)
 
-    assert load_config(config).sources == (claude,)
+    assert load_config(config).accounts == (claude,)
 
 
 @pytest.mark.parametrize("keys", ["", ENTER, ENTER + OWN + OWN, ENTER + OWN + OWN + DOWN])
-def test_stopped_setup_changes_nothing(press: Press, config: Path, claude: Source, keys: str) -> None:
+def test_stopped_setup_changes_nothing(press: Press, config: Path, claude: Account, keys: str) -> None:
     """Ctrl-C at any step writes no file."""
     with pytest.raises(SystemExit, match="Nothing changed"):
         press(keys + CTRL_C)
@@ -164,99 +166,103 @@ def test_cancel_changes_nothing(press: Press, config: Path) -> None:
     assert not config.exists()
 
 
-def test_renamed_group_is_kept(press: Press, config: Path, claude: Source, codex: Source) -> None:
+def test_renamed_group_is_kept(press: Press, config: Path, claude: Account, codex: Account) -> None:
     """A second setup keeps a group name that a person changed."""
-    named: tuple[Source, ...] = (replace(claude, group="team"), replace(codex, group="team"))
-    config.write_text(format_config(Config(since=LONG_AGO, sources=named)))
+    named: tuple[Account, ...] = (replace(claude, group="team"), replace(codex, group="team"))
+    config.write_text(format_config(Config(since=LONG_AGO, accounts=named)))
 
     press(ENTER + ENTER + ENTER + SAVE)
-    assert load_config(config).sources == named
+    assert load_config(config).accounts == named
 
     press(ENTER + ENTER + DOWN + ENTER + SAVE)
-    assert load_config(config).sources == (named[0], codex)
+    assert load_config(config).accounts == (named[0], codex)
 
 
 def test_own_memory_never_joins_an_old_shared_group(
-    press: Press, config: Path, claude: Source, codex: Source
+    press: Press, config: Path, claude: Account, codex: Account
 ) -> None:
     """Older versions named a shared group after an agent."""
-    old: tuple[Source, ...] = (claude, replace(codex, group="claude"))
-    config.write_text(format_config(Config(since=LONG_AGO, sources=old)))
+    old: tuple[Account, ...] = (claude, replace(codex, group="claude"))
+    config.write_text(format_config(Config(since=LONG_AGO, accounts=old)))
 
     press(ENTER + ENTER + ENTER + SAVE)
-    kept: tuple[Source, ...] = load_config(config).sources
+    kept: tuple[Account, ...] = load_config(config).accounts
     press(ENTER + DOWN + ENTER + ENTER + SAVE)
-    separated: tuple[Source, ...] = load_config(config).sources
+    separated: tuple[Account, ...] = load_config(config).accounts
 
-    assert {source.group for source in kept} == {"claude-shared"}
-    assert [source.group for source in separated] == ["claude", "claude-shared"]
+    assert {account.group for account in kept} == {"claude-shared"}
+    assert [account.group for account in separated] == ["claude", "claude-shared"]
 
 
-def test_new_agent_never_joins_a_group_with_its_name(claude: Source, codex: Source) -> None:
+def test_new_agent_never_joins_a_group_with_its_name(claude: Account, codex: Account) -> None:
     """The saved group gets a new name, and the new agent keeps its own."""
-    saved: Source = replace(codex, group="claude")
+    saved: Account = replace(codex, group="claude")
 
-    assert merge_sources(found=[claude], current=(saved,)) == [claude, replace(codex, group="claude-shared")]
+    assert merge_accounts(found=[claude], current=(saved,)) == [claude, replace(codex, group="claude-shared")]
 
 
-def test_renamed_group_never_joins_another(claude: Source, codex: Source) -> None:
+def test_renamed_group_never_joins_another(claude: Account, codex: Account) -> None:
     """The new name must be free."""
-    current: tuple[Source, ...] = (replace(claude, group="claude-shared"), replace(codex, group="claude"))
+    current: tuple[Account, ...] = (replace(claude, group="claude-shared"), replace(codex, group="claude"))
 
-    assert [source.group for source in merge_sources(found=[], current=current)] == [
+    assert [account.group for account in merge_accounts(found=[], current=current)] == [
         "claude-shared",
         "claude-shared-shared",
     ]
 
 
 def test_all_three_agents_can_share(
-    press: Press, config: Path, claude: Source, codex: Source, antigravity: Source
+    press: Press, config: Path, claude: Account, codex: Account, antigravity: Account
 ) -> None:
     """The third agent gets the same choices."""
     press(ENTER + WORK * 3 + SAVE)
 
     assert load_config(config).group("work") == [
-        replace(source, group="work") for source in (claude, codex, antigravity)
+        replace(account, group="work") for account in (claude, codex, antigravity)
     ]
 
 
 def test_agent_list_shows_how_each_agent_is_set(
-    monkeypatch: pytest.MonkeyPatch, claude: Source, codex: Source, antigravity: Source
+    monkeypatch: pytest.MonkeyPatch, claude: Account, codex: Account, antigravity: Account
 ) -> None:
     """A person does not need to remember the last setup."""
     rows: list[str] = []
 
-    def pick(message: str, choices: list[Choice], above: str) -> list[Source]:
+    def pick(message: str, choices: list[Choice], above: str) -> list[Account]:
         rows.extend(str(choice.title) for choice in choices)
         return []
 
     monkeypatch.setattr("phemios.setup.wizard.pick_many", pick)
-    team: list[Source] = [replace(claude, group="work"), replace(codex, group="team"), antigravity]
-    logins: dict[Path, Login] = {source.home: Login.SIGNED_IN for source in team}
-    choose_agents(sources=team, checked=team[:2], new=[antigravity], logins=logins, above="")
+    team: list[Account] = [replace(claude, group="work"), replace(codex, group="team"), antigravity]
+    logins: dict[Path, Login] = {account.home: Login.SIGNED_IN for account in team}
+    choose_agents(accounts=team, checked=team[:2], new=[antigravity], logins=logins, above="")
 
     assert "Work" in rows[0] and "As now, team" in rows[1] and "new" in rows[2]
 
 
 def test_missing_command_is_named(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], press: Press, antigravity: Source
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], press: Press, antigravity: Account
 ) -> None:
     """The person learns which program writes the notes."""
-    monkeypatch.setattr(command, "check_logins", lambda sources: {s.home: Login.MISSING for s in sources})
+    monkeypatch.setattr(
+        command, "check_logins", lambda accounts: {account.home: Login.MISSING for account in accounts}
+    )
 
     press(ENTER + OWN * 3 + SAVE)
 
     assert "Install the `agy` command" in capsys.readouterr().out
 
 
-def test_missing_configured_home_is_kept(press: Press, config: Path, claude: Source, tmp_path: Path) -> None:
+def test_missing_configured_home_is_kept(press: Press, config: Path, claude: Account, tmp_path: Path) -> None:
     """A folder on a disconnected disk stays in the configuration."""
-    missing: Source = Source(agent=Agent.CLAUDE, home=tmp_path.resolve() / "disk/.claude-x", group="claude-x")
-    config.write_text(format_config(Config(since=LONG_AGO, sources=(claude, missing))))
+    missing: Account = Account(
+        agent=Agent.CLAUDE, home=tmp_path.resolve() / "disk/.claude-x", group="claude-x"
+    )
+    config.write_text(format_config(Config(since=LONG_AGO, accounts=(claude, missing))))
 
     press(ENTER + ENTER + ENTER + SAVE)
 
-    assert load_config(config).sources == (claude, missing)
+    assert load_config(config).accounts == (claude, missing)
 
 
 @pytest.fixture
@@ -284,7 +290,7 @@ def shown(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 def test_unsafe_folder_name_returns_to_the_list(
-    press: Press, config: Path, claude: Source, tmp_path: Path, shown: list[str]
+    press: Press, config: Path, claude: Account, tmp_path: Path, shown: list[str]
 ) -> None:
     """The person can leave out the folder and continue."""
     (tmp_path / ".claude copy/projects").mkdir(parents=True)
@@ -293,10 +299,10 @@ def test_unsafe_folder_name_returns_to_the_list(
     press(ENTER + OWN * 3 + DOWN + " " + DOWN + " " + ENTER + OWN + SAVE)
 
     assert "Names use" in shown[4] and "Which agents" in shown[4]
-    assert load_config(config).sources == (claude,)
+    assert load_config(config).accounts == (claude,)
 
 
-def test_broken_files_are_named(press: Press, config: Path, claude: Source, shown: list[str]) -> None:
+def test_broken_files_are_named(press: Press, config: Path, claude: Account, shown: list[str]) -> None:
     """The message says which file a person must correct."""
     (claude.home / "settings.json").write_text("{broken")
     with pytest.raises(SystemExit, match="Nothing changed"):
@@ -313,7 +319,9 @@ def test_review_and_next_steps_are_shown(
 ) -> None:
     """The person sees the answers, groups, agent files, the permission, and a missing login."""
     monkeypatch.setenv("NO_COLOR", "1")
-    monkeypatch.setattr(command, "check_logins", lambda sources: {s.home: Login.SIGNED_OUT for s in sources})
+    monkeypatch.setattr(
+        command, "check_logins", lambda accounts: {account.home: Login.SIGNED_OUT for account in accounts}
+    )
 
     press(ENTER + WORK + WORK + SAVE)
 
@@ -334,7 +342,7 @@ def save_note(root: Path, project: Path) -> None:
 
 
 def test_second_setup_shows_only_changes(
-    press: Press, shown: list[str], antigravity: Source, tmp_path: Path
+    press: Press, shown: list[str], antigravity: Account, tmp_path: Path
 ) -> None:
     """The review names agents whose earlier notes move, and no unchanged files."""
     save_note(tmp_path / "data/codex", project=tmp_path)
@@ -356,7 +364,7 @@ def test_returning_agent_with_notes_is_named(press: Press, shown: list[str], tmp
 
 
 def test_linked_settings_return_to_the_list(
-    press: Press, config: Path, claude: Source, codex: Source, tmp_path: Path, shown: list[str]
+    press: Press, config: Path, claude: Account, codex: Account, tmp_path: Path, shown: list[str]
 ) -> None:
     """Accounts with one settings file cannot be separate. The message goes away after the answer."""
     other: Path = tmp_path / ".claude-home"
@@ -369,7 +377,7 @@ def test_linked_settings_return_to_the_list(
     press(ENTER + WORK + PERSONAL + OWN + ENTER + back + ENTER + ENTER + join_work + ENTER + SAVE)
 
     assert "Change the selection" in shown[4] and "Change the selection" not in shown[6]
-    assert [source.group for source in load_config(config).sources] == ["work", "work", "codex"]
+    assert [account.group for account in load_config(config).accounts] == ["work", "work", "codex"]
 
 
 def test_interrupted_login_check_changes_nothing(
@@ -377,7 +385,7 @@ def test_interrupted_login_check_changes_nothing(
 ) -> None:
     """Ctrl-C before the first question also stops without a traceback."""
 
-    def interrupt(sources: list[Source]) -> dict[Path, Login]:
+    def interrupt(accounts: list[Account]) -> dict[Path, Login]:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(command, "check_logins", interrupt)
@@ -387,16 +395,18 @@ def test_interrupted_login_check_changes_nothing(
 
 
 @pytest.mark.parametrize("login", Login)
-def test_only_a_login_problem_is_shown(monkeypatch: pytest.MonkeyPatch, claude: Source, login: Login) -> None:
+def test_only_a_login_problem_is_shown(
+    monkeypatch: pytest.MonkeyPatch, claude: Account, login: Login
+) -> None:
     """A signed-in agent needs no remark."""
     shown: list[str] = []
 
-    def pick(message: str, choices: list[Choice], above: str) -> list[Source]:
+    def pick(message: str, choices: list[Choice], above: str) -> list[Account]:
         shown.append(str(choices[0].title))
         return [claude]
 
     monkeypatch.setattr("phemios.setup.wizard.pick_many", pick)
-    choose_agents(sources=[claude], checked=[], new=[], logins={claude.home: login}, above="")
+    choose_agents(accounts=[claude], checked=[], new=[], logins={claude.home: login}, above="")
 
     assert (login in shown[0]) is (login is not Login.SIGNED_IN)
 

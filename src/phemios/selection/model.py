@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from .source import Agent
+from .agent import Agent
 
 LUNA: re.Pattern[str] = re.compile(r'"gpt-(\d+(?:\.\d+)*)-luna"')
 DEFAULT_LUNA: str = "6"

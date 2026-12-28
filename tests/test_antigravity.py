@@ -13,12 +13,12 @@ from uuid import uuid4
 import pytest
 from conftest import antigravity_record, append
 
-from phemios.antigravity import handle_antigravity
-from phemios.selection import Agent, Config, Source, select_project
+from phemios.selection import Account, Agent, Config, select_project
 from phemios.store import Memory, record_session, recorded_sessions
 from phemios.summary import Notes, RunnerError, run_model
 from phemios.sweep import sweep
 from phemios.transcript import Session, read_batch
+from phemios.utils.antigravity import handle_antigravity
 
 LONG_AGO: datetime = datetime(2020, 1, 1, tzinfo=UTC)
 REPLY: str = "=== SESSION ===\n# Done\n=== PROJECT ===\n- memo"
@@ -38,9 +38,9 @@ def start_event(session: Session, **fields: Any) -> dict[str, Any]:
 
 @pytest.fixture
 def started(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Record the swept sources without starting a process."""
+    """Record the swept accounts without starting a process."""
     names: list[str] = []
-    monkeypatch.setattr("phemios.hook._start_sweep", lambda source, **_: names.append(source.name))
+    monkeypatch.setattr("phemios.hook._start_sweep", lambda account, **_: names.append(account.name))
     return names
 
 
@@ -60,11 +60,11 @@ def test_only_the_conversation_is_read(antigravity_session: Session) -> None:
 
 
 def test_start_records_the_folder_and_returns_notes(
-    antigravity: Source, antigravity_session: Session, started: list[str], tmp_path: Path
+    antigravity: Account, antigravity_session: Session, started: list[str], tmp_path: Path
 ) -> None:
     """The context has the form that Antigravity expects."""
     data: Path = tmp_path / "data"
-    config: Config = Config(since=LONG_AGO, sources=(antigravity,))
+    config: Config = Config(since=LONG_AGO, accounts=(antigravity,))
     notes: Notes = Notes(session="# Did x", project="- Use uv")
     Memory(data / "antigravity").save(select_project(tmp_path), session="one", notes=notes)
 
@@ -87,7 +87,7 @@ def test_start_records_the_folder_and_returns_notes(
     ],
 )
 def test_only_a_main_session_with_a_folder_is_recorded(
-    antigravity: Source,
+    antigravity: Account,
     antigravity_session: Session,
     started: list[str],
     tmp_path: Path,
@@ -95,7 +95,7 @@ def test_only_a_main_session_with_a_folder_is_recorded(
     recorded: bool,
 ) -> None:
     """Without a memory the output is empty, and an unusable event does nothing."""
-    config: Config = Config(since=LONG_AGO, sources=(antigravity,))
+    config: Config = Config(since=LONG_AGO, accounts=(antigravity,))
 
     assert handle_antigravity(start_event(antigravity_session, **fields), config=config, data=tmp_path) == ""
     assert bool(recorded_sessions(tmp_path / "antigravity")) is recorded
@@ -103,7 +103,7 @@ def test_only_a_main_session_with_a_folder_is_recorded(
 
 
 def test_sweep_summarizes_only_recorded_sessions(
-    antigravity: Source, antigravity_session: Session, tmp_path: Path
+    antigravity: Account, antigravity_session: Session, tmp_path: Path
 ) -> None:
     """A session without a known folder waits, and the notes use the conversation name."""
     root: Path = tmp_path / "data"
@@ -152,7 +152,7 @@ def test_deleted_transcript_is_skipped(antigravity_session: Session, tmp_path: P
 
 
 @pytest.fixture
-def commands(monkeypatch: pytest.MonkeyPatch, antigravity: Source) -> tuple[list[list[str]], dict[str, Any]]:
+def commands(monkeypatch: pytest.MonkeyPatch, antigravity: Account) -> tuple[list[list[str]], dict[str, Any]]:
     """Replace the program. The test can change the result that it prints."""
     calls: list[list[str]] = []
     result: dict[str, Any] = {"conversation_id": str(uuid4()), "status": "SUCCESS", "response": "reply"}
@@ -173,7 +173,7 @@ def commands(monkeypatch: pytest.MonkeyPatch, antigravity: Source) -> tuple[list
 
 
 def test_own_conversation_is_deleted(
-    antigravity: Source, commands: tuple[list[list[str]], dict[str, Any]]
+    antigravity: Account, commands: tuple[list[list[str]], dict[str, Any]]
 ) -> None:
     """Only the conversation of this run goes away."""
     calls, result = commands
@@ -186,7 +186,7 @@ def test_own_conversation_is_deleted(
     assert [path.name for path in brain.iterdir()] == ["other"]
 
 
-def test_rare_line_break_stays_in_the_reply(monkeypatch: pytest.MonkeyPatch, antigravity: Source) -> None:
+def test_rare_line_break_stays_in_the_reply(monkeypatch: pytest.MonkeyPatch, antigravity: Account) -> None:
     """Only a newline separates two events."""
     line: str = json.dumps({"result": {"status": "SUCCESS", "response": "a\x85b"}}, ensure_ascii=False)
     done: subprocess.CompletedProcess[str] = subprocess.CompletedProcess([], 0, stdout=f"{line}\n", stderr="")
@@ -197,7 +197,7 @@ def test_rare_line_break_stays_in_the_reply(monkeypatch: pytest.MonkeyPatch, ant
 
 @pytest.mark.parametrize("name", ["", "..", "../..", "x", str(uuid4()).upper()])
 def test_unexpected_name_deletes_nothing(
-    antigravity: Source, commands: tuple[list[list[str]], dict[str, Any]], name: str
+    antigravity: Account, commands: tuple[list[list[str]], dict[str, Any]], name: str
 ) -> None:
     """The reply is still used."""
     calls, result = commands
@@ -209,7 +209,7 @@ def test_unexpected_name_deletes_nothing(
 
 
 def test_failed_run_is_retried_later_and_still_deleted(
-    antigravity: Source, commands: tuple[list[list[str]], dict[str, Any]]
+    antigravity: Account, commands: tuple[list[list[str]], dict[str, Any]]
 ) -> None:
     """A time limit can end with exit code zero and an error status."""
     calls, result = commands
@@ -221,7 +221,7 @@ def test_failed_run_is_retried_later_and_still_deleted(
 
 
 def test_failed_clean_still_removes_the_transcript(
-    monkeypatch: pytest.MonkeyPatch, antigravity: Source, commands: tuple[list[list[str]], dict[str, Any]]
+    monkeypatch: pytest.MonkeyPatch, antigravity: Account, commands: tuple[list[list[str]], dict[str, Any]]
 ) -> None:
     """The two deletion steps do not depend on each other."""
     _, result = commands
@@ -242,7 +242,7 @@ def test_failed_clean_still_removes_the_transcript(
 
 @pytest.mark.parametrize("line", ['{"result": null}', '{"result": {"status": "SUCCESS"}}', "[]", "text"])
 def test_unexpected_output_is_an_error(
-    monkeypatch: pytest.MonkeyPatch, antigravity: Source, line: str
+    monkeypatch: pytest.MonkeyPatch, antigravity: Account, line: str
 ) -> None:
     """A new output format is a temporary error, not a crash."""
     changed: subprocess.CompletedProcess[str] = subprocess.CompletedProcess([], 0, stdout=line, stderr="")
@@ -252,7 +252,7 @@ def test_unexpected_output_is_an_error(
         run_model(agent=Agent.ANTIGRAVITY, home=antigravity.home, prompt="text")
 
 
-def test_missing_result_is_an_error(monkeypatch: pytest.MonkeyPatch, antigravity: Source) -> None:
+def test_missing_result_is_an_error(monkeypatch: pytest.MonkeyPatch, antigravity: Account) -> None:
     """An unknown model stops the program before the first event."""
     failed: subprocess.CompletedProcess[str] = subprocess.CompletedProcess(
         [], 1, stdout="", stderr="unknown model"
@@ -264,10 +264,10 @@ def test_missing_result_is_an_error(monkeypatch: pytest.MonkeyPatch, antigravity
 
 
 def test_shared_memory_starts_every_member(
-    claude: Source, antigravity: Source, antigravity_session: Session, started: list[str], tmp_path: Path
+    claude: Account, antigravity: Account, antigravity_session: Session, started: list[str], tmp_path: Path
 ) -> None:
     """A group of different agents works in both directions."""
-    config: Config = Config(since=LONG_AGO, sources=(claude, replace(antigravity, group="claude")))
+    config: Config = Config(since=LONG_AGO, accounts=(claude, replace(antigravity, group="claude")))
     notes: Notes = Notes(session="# Did x", project="- From Claude")
     Memory(tmp_path / "claude").save(select_project(tmp_path), session="one", notes=notes)
 

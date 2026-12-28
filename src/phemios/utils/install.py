@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from phemios.selection import Agent, Source
+from phemios.selection import Account, Agent
 from phemios.store import write_atomic
 
 SETTINGS: dict[Agent, str] = {
@@ -19,29 +19,29 @@ SETTINGS: dict[Agent, str] = {
 SEARCH_RULE: re.Pattern[str] = re.compile(r"Bash\(phemios search --group [\w.-]+:\*\)")
 
 
-def plan_hooks(sources: tuple[Source, ...], executable: Path) -> dict[Path, dict[str, Any]]:
+def plan_hooks(accounts: tuple[Account, ...], executable: Path) -> dict[Path, dict[str, Any]]:
     """Return the new content of each settings file that must change. Write nothing."""
-    targets: dict[Path, Source] = {}
-    for source in sources:
-        if not source.home.is_dir():
+    targets: dict[Path, Account] = {}
+    for account in accounts:
+        if not account.home.is_dir():
             continue
-        path: Path = (source.home / SETTINGS[source.agent]).resolve()
-        other: Source = targets.setdefault(path, source)
-        if source.agent is Agent.CLAUDE and other.group != source.group:
-            raise ValueError(f"{other.home} and {source.home} use one settings file, so they need one group")
+        path: Path = (account.home / SETTINGS[account.agent]).resolve()
+        other: Account = targets.setdefault(path, account)
+        if account.agent is Agent.CLAUDE and other.group != account.group:
+            raise ValueError(f"{other.home} and {account.home} use one settings file, so they need one group")
 
     updates: dict[Path, dict[str, Any]] = {}
-    for path, source in targets.items():
+    for path, account in targets.items():
         try:
             settings: dict[str, Any] = json.loads(path.read_text()) if path.exists() else {}
         except (OSError, ValueError) as error:
             raise ValueError(f"Cannot read {path}: {error}") from error
         add: Callable[[dict[str, Any], str], bool] = (
-            _add_antigravity_hook if source.agent is Agent.ANTIGRAVITY else _add_hooks
+            _add_antigravity_hook if account.agent is Agent.ANTIGRAVITY else _add_hooks
         )
-        changed: bool = add(settings, f"{shlex.quote(str(executable))} hook {source.agent}")
-        if source.agent is Agent.CLAUDE:
-            changed |= _allow_search(settings=settings, group=source.group)
+        changed: bool = add(settings, f"{shlex.quote(str(executable))} hook {account.agent}")
+        if account.agent is Agent.CLAUDE:
+            changed |= _allow_search(settings=settings, group=account.group)
         if changed:
             updates[path] = settings
     return updates

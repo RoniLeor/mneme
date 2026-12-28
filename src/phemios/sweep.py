@@ -1,4 +1,4 @@
-"""Summarize the finished sessions of one source."""
+"""Summarize the finished sessions of one account."""
 
 import logging
 from collections.abc import Callable
@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from time import time
 
-from phemios.selection import Agent, Project, Source, select_project
+from phemios.selection import Account, Agent, Project, select_project
 from phemios.store import (
     Lesson,
     Memory,
@@ -40,7 +40,7 @@ log: logging.Logger = logging.getLogger(__name__)
 
 
 def sweep(
-    source: Source, since: datetime, root: Path, ended: Path | None = None, runner: Runner = run_model
+    account: Account, since: datetime, root: Path, ended: Path | None = None, runner: Runner = run_model
 ) -> int:
     """Summarize waiting text and return the number of model calls."""
     with try_lock(root / ".lock") as locked:
@@ -49,15 +49,15 @@ def sweep(
         progress: ProgressLog = ProgressLog(root / "progress.json")
         recorded: dict[Path, Session] = recorded_sessions(root)
         calls: int = 0
-        for path in _finished(source=source, since=since, ended=ended, recorded=list(recorded)):
+        for path in _finished(account=account, since=since, ended=ended, recorded=list(recorded)):
             if calls >= MAX_CALLS:
                 break
             try:
-                session: Session | None = recorded.get(path) or open_session(path=path, agent=source.agent)
+                session: Session | None = recorded.get(path) or open_session(path=path, agent=account.agent)
                 if session:
                     calls += _summarize(
                         session=session,
-                        home=source.home,
+                        home=account.home,
                         memory=Memory(root),
                         progress=progress,
                         runner=runner,
@@ -68,11 +68,11 @@ def sweep(
         return calls
 
 
-def _finished(source: Source, since: datetime, ended: Path | None, recorded: list[Path]) -> list[Path]:
+def _finished(account: Account, since: datetime, ended: Path | None, recorded: list[Path]) -> list[Path]:
     """Return the sessions that ended or became idle. Antigravity has only recorded sessions."""
     found: list[tuple[float, Path]] = sorted((path.stat().st_mtime, path) for path in recorded)
-    if source.agent is not Agent.ANTIGRAVITY:
-        found = find_sessions(home=source.home, agent=source.agent)
+    if account.agent is not Agent.ANTIGRAVITY:
+        found = find_sessions(home=account.home, agent=account.agent)
     idle_before: float = time() - IDLE_SECONDS
     return [
         path

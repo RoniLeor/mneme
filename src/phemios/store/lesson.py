@@ -25,7 +25,7 @@ class Lesson:
 
 
 def load_lessons(root: Path) -> list[Lesson]:
-    """Return the lessons of a source, oldest first. Ignore damaged lines."""
+    """Return the lessons of an account, oldest first. Ignore damaged lines."""
     path: Path = _path(root)
     lines: list[str] = path.read_text(errors="replace").splitlines() if path.exists() else []
     parts: list[tuple[str, str, str]] = [line.partition(" | ") for line in lines]
@@ -33,7 +33,7 @@ def load_lessons(root: Path) -> list[Lesson]:
 
 
 def save_lessons(root: Path, lessons: list[Lesson]) -> None:
-    """Replace the lessons of a source with one plain text line for each."""
+    """Replace the lessons of an account with one plain text line for each."""
     lines: list[str] = [f"{','.join(lesson.sessions)} | {lesson.text}\n" for lesson in lessons]
     write_atomic(path=_path(root), text="".join(lines))
 
@@ -70,5 +70,5 @@ def repeated_lessons(roots: list[Path], limit: int = 5) -> list[str]:
 
 
 def _path(root: Path) -> Path:
-    """Return the lesson file of a source."""
+    """Return the lesson file of an account."""
     return root / "lessons.txt"

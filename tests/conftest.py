@@ -1,4 +1,4 @@
-"""Shared sources and transcript builders."""
+"""Shared accounts and transcript builders."""
 
 import json
 from pathlib import Path
@@ -6,26 +6,26 @@ from typing import Any
 
 import pytest
 
-from phemios.selection import Agent, Source
+from phemios.selection import Account, Agent
 from phemios.transcript import Session
 
 
 @pytest.fixture
-def claude(tmp_path: Path) -> Source:
+def claude(tmp_path: Path) -> Account:
     """Create a Claude home without sessions."""
     (tmp_path / ".claude/projects/app").mkdir(parents=True)
-    return Source(agent=Agent.CLAUDE, home=tmp_path.resolve() / ".claude", group="claude")
+    return Account(agent=Agent.CLAUDE, home=tmp_path.resolve() / ".claude", group="claude")
 
 
 @pytest.fixture
-def codex(tmp_path: Path) -> Source:
+def codex(tmp_path: Path) -> Account:
     """Create a Codex home without sessions."""
     (tmp_path / ".codex/sessions/2026").mkdir(parents=True)
-    return Source(agent=Agent.CODEX, home=tmp_path.resolve() / ".codex", group="codex")
+    return Account(agent=Agent.CODEX, home=tmp_path.resolve() / ".codex", group="codex")
 
 
 @pytest.fixture
-def claude_session(claude: Source, tmp_path: Path) -> Path:
+def claude_session(claude: Account, tmp_path: Path) -> Path:
     """Create a Claude session with one long user message."""
     path: Path = claude.home / "projects/app/one.jsonl"
     append(path, claude_record("a" * 1_600, cwd=str(tmp_path)))
@@ -33,7 +33,7 @@ def claude_session(claude: Source, tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def codex_session(codex: Source, tmp_path: Path) -> Path:
+def codex_session(codex: Account, tmp_path: Path) -> Path:
     """Create a Codex session with four long user messages."""
     path: Path = codex.home / "sessions/2026/two.jsonl"
     text: list[dict[str, str]] = [{"text": "d" * 1_900}]
@@ -44,14 +44,14 @@ def codex_session(codex: Source, tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def antigravity(tmp_path: Path) -> Source:
+def antigravity(tmp_path: Path) -> Account:
     """Create an Antigravity home without sessions."""
     (tmp_path / ".gemini/antigravity/brain").mkdir(parents=True)
-    return Source(agent=Agent.ANTIGRAVITY, home=tmp_path.resolve() / ".gemini", group="antigravity")
+    return Account(agent=Agent.ANTIGRAVITY, home=tmp_path.resolve() / ".gemini", group="antigravity")
 
 
 @pytest.fixture
-def antigravity_session(antigravity: Source, tmp_path: Path) -> Session:
+def antigravity_session(antigravity: Account, tmp_path: Path) -> Session:
     """Create an Antigravity session with four long user messages."""
     logs: Path = antigravity.home / "antigravity/brain/three/.system_generated/logs"
     logs.mkdir(parents=True)

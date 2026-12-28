@@ -11,12 +11,12 @@ from prompt_toolkit.application import create_app_session
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 
-from phemios.install import plan_hooks, save_hooks
-from phemios.remove import plan_removal
-from phemios.selection import Agent, Source
+from phemios.selection import Account, Agent
 from phemios.setup import removal
 from phemios.setup.removal import run_uninstall
 from phemios.store import try_lock
+from phemios.utils.install import plan_hooks, save_hooks
+from phemios.utils.remove import plan_removal
 
 EXECUTABLE: Path = Path("/it's here/phemios")
 DOWN: str = "\x1b[B"
@@ -28,9 +28,9 @@ CTRL_C: str = "\x03"
 type Uninstall = Callable[[str], None]
 
 
-def install(*sources: Source) -> None:
+def install(*accounts: Account) -> None:
     """Add the real hooks."""
-    save_hooks(plan_hooks(sources=sources, executable=EXECUTABLE))
+    save_hooks(plan_hooks(accounts=accounts, executable=EXECUTABLE))
 
 
 @pytest.mark.parametrize(
@@ -42,7 +42,7 @@ def install(*sources: Source) -> None:
         {"permissions": {"allow": ["Bash(phemios search:*)"], "deny": ["Read(x)"]}},
     ],
 )
-def test_removal_restores_the_settings(claude: Source, original: dict[str, Any]) -> None:
+def test_removal_restores_the_settings(claude: Account, original: dict[str, Any]) -> None:
     """Settings after setup and removal equal the settings before them."""
     settings: Path = claude.home / "settings.json"
     settings.write_text(json.dumps(original))
@@ -60,7 +60,7 @@ def test_removal_restores_the_settings(claude: Source, original: dict[str, Any])
         {"type": "prompt", "prompt": "phemios hook claude"},
     ],
 )
-def test_hooks_of_the_user_stay(claude: Source, hook: dict[str, str]) -> None:
+def test_hooks_of_the_user_stay(claude: Account, hook: dict[str, str]) -> None:
     """Only a hook that runs nothing but Phemios is removed, also from a shared group."""
     ours: dict[str, str] = {"type": "command", "command": "/x/bin/phemios hook claude"}
     settings: Path = claude.home / "settings.json"
@@ -69,7 +69,7 @@ def test_hooks_of_the_user_stay(claude: Source, hook: dict[str, str]) -> None:
     assert plan_removal([claude]) == {settings: {"hooks": {"SessionEnd": [{"hooks": [hook]}]}}}
 
 
-def test_antigravity_keeps_other_hooks(antigravity: Source) -> None:
+def test_antigravity_keeps_other_hooks(antigravity: Account) -> None:
     """Only the Phemios name is removed."""
     settings: Path = antigravity.home / "config/hooks.json"
     settings.parent.mkdir()
@@ -79,9 +79,9 @@ def test_antigravity_keeps_other_hooks(antigravity: Source) -> None:
     assert plan_removal([antigravity]) == {settings: {"lint": {"Stop": []}}}
 
 
-def test_linked_file_is_planned_once(codex: Source, tmp_path: Path) -> None:
+def test_linked_file_is_planned_once(codex: Account, tmp_path: Path) -> None:
     """The link stays, and the real file changes."""
-    other: Source = Source(agent=Agent.CODEX, home=tmp_path / "codex2", group="other")
+    other: Account = Account(agent=Agent.CODEX, home=tmp_path / "codex2", group="other")
     other.home.mkdir()
     (codex.home / "hooks.json").write_text("{}")
     (other.home / "hooks.json").symlink_to(codex.home / "hooks.json")
@@ -91,7 +91,7 @@ def test_linked_file_is_planned_once(codex: Source, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("text", ["{broken", "[]", '{"hooks": []}', '{"hooks": {"Stop": ["x"]}}'])
-def test_unexpected_file_is_named(claude: Source, text: str) -> None:
+def test_unexpected_file_is_named(claude: Account, text: str) -> None:
     """The person learns which file to correct."""
     (claude.home / "settings.json").write_text(text)
 
@@ -99,13 +99,13 @@ def test_unexpected_file_is_named(claude: Source, text: str) -> None:
         plan_removal([claude])
 
 
-def test_missing_file_needs_no_change(claude: Source) -> None:
+def test_missing_file_needs_no_change(claude: Account) -> None:
     """An agent without settings is skipped."""
     assert plan_removal([claude]) == {}
 
 
 @pytest.fixture
-def uninstall(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, claude: Source) -> Iterator[Uninstall]:
+def uninstall(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, claude: Account) -> Iterator[Uninstall]:
     """Uninstall with typed keys inside a temporary home, with a uv that removes nothing."""
     (claude.home / "settings.json").write_text('{"model": "opus"}')
     install(claude)
@@ -249,7 +249,7 @@ def test_failed_deletion_says_what_to_do(uninstall: Uninstall, monkeypatch: pyte
 
 @pytest.mark.parametrize("has_codex_hooks", [True, False])
 def test_codex_note_needs_a_changed_codex_file(
-    uninstall: Uninstall, codex: Source, capsys: pytest.CaptureFixture[str], has_codex_hooks: bool
+    uninstall: Uninstall, codex: Account, capsys: pytest.CaptureFixture[str], has_codex_hooks: bool
 ) -> None:
     """Codex can ask for trust again only when its file changes."""
     (codex.home / "config.toml").touch()

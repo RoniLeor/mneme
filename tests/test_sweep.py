@@ -7,7 +7,7 @@ from time import time
 
 from conftest import append, claude_record
 
-from phemios.selection import Agent, Source, select_project
+from phemios.selection import Account, Agent, select_project
 from phemios.store import Memory, load_lessons, repeated_lessons, try_lock
 from phemios.summary import RunnerError
 from phemios.sweep import MAX_CALLS, sweep
@@ -42,7 +42,7 @@ def memo(root: Path, folder: Path) -> str:
     return Memory(root).memo(select_project(folder))
 
 
-def test_ended_session_is_summarized_once(claude: Source, claude_session: Path, tmp_path: Path) -> None:
+def test_ended_session_is_summarized_once(claude: Account, claude_session: Path, tmp_path: Path) -> None:
     """The second sweep has no new text and makes no call."""
     model: FakeModel = FakeModel(reply("done"))
 
@@ -55,7 +55,7 @@ def test_ended_session_is_summarized_once(claude: Source, claude_session: Path, 
     assert memo(tmp_path / "data", tmp_path) == "- memo"
 
 
-def test_resumed_session_merges_old_summary(claude: Source, claude_session: Path, tmp_path: Path) -> None:
+def test_resumed_session_merges_old_summary(claude: Account, claude_session: Path, tmp_path: Path) -> None:
     """New text is sent with the old summary, but without the old text."""
     model: FakeModel = FakeModel(reply("first part"))
     sweep(claude, since=LONG_AGO, root=tmp_path / "data", ended=claude_session, runner=model)
@@ -66,7 +66,7 @@ def test_resumed_session_merges_old_summary(claude: Source, claude_session: Path
     assert "aaa" not in model.prompts[1]
 
 
-def test_active_session_waits_until_idle(claude: Source, claude_session: Path, tmp_path: Path) -> None:
+def test_active_session_waits_until_idle(claude: Account, claude_session: Path, tmp_path: Path) -> None:
     """A recent session waits. An idle session does not need an end event."""
     model: FakeModel = FakeModel(reply("done"))
     assert sweep(claude, since=LONG_AGO, root=tmp_path / "data", runner=model) == 0
@@ -76,7 +76,7 @@ def test_active_session_waits_until_idle(claude: Source, claude_session: Path, t
     assert sweep(claude, since=LONG_AGO, root=tmp_path / "data", runner=model) == 1
 
 
-def test_session_before_since_is_skipped(claude: Source, claude_session: Path, tmp_path: Path) -> None:
+def test_session_before_since_is_skipped(claude: Account, claude_session: Path, tmp_path: Path) -> None:
     """The old backlog does not use the subscription."""
     tomorrow: datetime = datetime.now(UTC) + timedelta(days=1)
     model: FakeModel = FakeModel(reply("done"))
@@ -84,7 +84,7 @@ def test_session_before_since_is_skipped(claude: Source, claude_session: Path, t
     assert sweep(claude, since=tomorrow, root=tmp_path / "data", ended=claude_session, runner=model) == 0
 
 
-def test_short_text_accumulates(claude: Source, tmp_path: Path) -> None:
+def test_short_text_accumulates(claude: Account, tmp_path: Path) -> None:
     """Short text makes no call, but it is kept for later."""
     path: Path = claude.home / "projects/app/short.jsonl"
     append(path, claude_record("early", cwd=str(tmp_path)))
@@ -96,7 +96,7 @@ def test_short_text_accumulates(claude: Source, tmp_path: Path) -> None:
     assert "early" in model.prompts[0]
 
 
-def test_command_failure_is_always_retried(claude: Source, claude_session: Path, tmp_path: Path) -> None:
+def test_command_failure_is_always_retried(claude: Account, claude_session: Path, tmp_path: Path) -> None:
     """An expired login does not lose a session."""
     model: FakeModel = FakeModel(*[RunnerError("expired")] * 3, reply("done"))
 
@@ -106,7 +106,7 @@ def test_command_failure_is_always_retried(claude: Source, claude_session: Path,
     assert memo(tmp_path / "data", tmp_path) == "- memo"
 
 
-def test_bad_reply_is_retried_once(claude: Source, claude_session: Path, tmp_path: Path) -> None:
+def test_bad_reply_is_retried_once(claude: Account, claude_session: Path, tmp_path: Path) -> None:
     """A repeated bad reply skips the text and keeps the memo."""
     model: FakeModel = FakeModel(reply("first", project="- good"), "bad")
     root: Path = tmp_path / "data"
@@ -121,7 +121,7 @@ def test_bad_reply_is_retried_once(claude: Source, claude_session: Path, tmp_pat
     assert memo(root, tmp_path) == "- good"
 
 
-def test_one_sweep_has_a_call_limit(claude: Source, tmp_path: Path) -> None:
+def test_one_sweep_has_a_call_limit(claude: Account, tmp_path: Path) -> None:
     """Many waiting sessions cannot use the full subscription at once."""
     old: float = time() - 3_600
     for number in range(MAX_CALLS + 2):
@@ -132,14 +132,14 @@ def test_one_sweep_has_a_call_limit(claude: Source, tmp_path: Path) -> None:
     assert sweep(claude, since=LONG_AGO, root=tmp_path / "data", runner=FakeModel(reply("x"))) == MAX_CALLS
 
 
-def test_second_sweep_does_not_run(claude: Source, claude_session: Path, tmp_path: Path) -> None:
+def test_second_sweep_does_not_run(claude: Account, claude_session: Path, tmp_path: Path) -> None:
     """Two sweeps cannot overwrite each other's memo."""
     model: FakeModel = FakeModel(reply("done"))
     with try_lock(tmp_path / "data/.lock"):
         assert sweep(claude, since=LONG_AGO, root=tmp_path / "data", ended=claude_session, runner=model) == 0
 
 
-def test_request_in_two_sessions_becomes_a_lesson(claude: Source, tmp_path: Path) -> None:
+def test_request_in_two_sessions_becomes_a_lesson(claude: Account, tmp_path: Path) -> None:
     """New text in one session does not repeat a request. A second session does."""
     root: Path = tmp_path / "data"
     model: FakeModel = FakeModel(
@@ -156,7 +156,7 @@ def test_request_in_two_sessions_becomes_a_lesson(claude: Source, tmp_path: Path
     assert "1: Do x" in model.prompts[1]
 
 
-def test_failed_save_uses_the_call_limit(claude: Source, claude_session: Path, tmp_path: Path) -> None:
+def test_failed_save_uses_the_call_limit(claude: Account, claude_session: Path, tmp_path: Path) -> None:
     """A model call counts even if the notes cannot be saved."""
     root: Path = tmp_path / "data"
     (root / "lessons.txt.tmp").mkdir(parents=True)
@@ -165,7 +165,7 @@ def test_failed_save_uses_the_call_limit(claude: Source, claude_session: Path, t
     assert load_lessons(root) == []
 
 
-def test_codex_session_uses_its_home(codex: Source, codex_session: Path, tmp_path: Path) -> None:
+def test_codex_session_uses_its_home(codex: Account, codex_session: Path, tmp_path: Path) -> None:
     """The runner receives the agent and home that own the session."""
     used: list[tuple[Agent, Path]] = []
 
@@ -178,7 +178,7 @@ def test_codex_session_uses_its_home(codex: Source, codex_session: Path, tmp_pat
 
 
 def test_unreadable_session_does_not_block_others(
-    claude: Source, claude_session: Path, tmp_path: Path
+    claude: Account, claude_session: Path, tmp_path: Path
 ) -> None:
     """A folder with a transcript name fails alone."""
     broken: Path = claude.home / "projects/app/broken.jsonl"
@@ -192,7 +192,7 @@ def test_unreadable_session_does_not_block_others(
 
 
 def test_unreadable_sessions_do_not_use_the_call_limit(
-    claude: Source, claude_session: Path, tmp_path: Path
+    claude: Account, claude_session: Path, tmp_path: Path
 ) -> None:
     """Many broken transcripts cannot delay a good one."""
     old: float = time() - 3_600

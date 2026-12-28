@@ -2,7 +2,7 @@
 
 import os
 
-from phemios.selection import Agent, Source
+from phemios.selection import Account, Agent
 
 type Color = tuple[int, int, int]
 
@@ -53,6 +53,6 @@ def paint(text: str, color: Color) -> str:
     return text if is_plain() else f"\033[38;{color_code(color)}m{text}\033[0m"
 
 
-def label(source: Source) -> str:
-    """Return the source title after the icon of its agent."""
-    return f"{paint(ICONS[source.agent], COLORS[source.agent])} {source.title}"
+def label(account: Account) -> str:
+    """Return the account title after the icon of its agent."""
+    return f"{paint(ICONS[account.agent], COLORS[account.agent])} {account.title}"

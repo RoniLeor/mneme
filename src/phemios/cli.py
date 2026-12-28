@@ -9,12 +9,12 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any
 
-from phemios.antigravity import handle_antigravity
 from phemios.hook import handle_event
-from phemios.selection import Agent, Config, Project, Source, load_config, select_project
+from phemios.selection import Account, Agent, Config, Project, load_config, select_project
 from phemios.store import search_notes
 from phemios.summary import ACTIVE
 from phemios.sweep import sweep
+from phemios.utils.antigravity import handle_antigravity
 
 CONFIG: Path = Path.home() / ".config/phemios/sources.toml"
 DATA: Path = Path.home() / ".local/share/phemios"
@@ -47,21 +47,23 @@ def main() -> None:
             else:
                 print(handle_event(agent=args.agent, event=event, config=config, data=DATA))
         case "sweep":
-            source: Source | None = next((item for item in config.sources if item.name == args.source), None)
-            if source is None:
-                raise SystemExit(f"Unknown source: {args.source}")
-            sweep(source=source, since=config.since, root=DATA / source.name, ended=args.ended)
+            account: Account | None = next(
+                (item for item in config.accounts if item.name == args.account), None
+            )
+            if account is None:
+                raise SystemExit(f"Unknown account: {args.account}")
+            sweep(account=account, since=config.since, root=DATA / account.name, ended=args.ended)
         case "search":
             print(_search(args=args, config=config))
 
 
 def _search(args: Namespace, config: Config) -> str:
-    """Search one group, or only this project in the sources outside it."""
+    """Search one group, or only this project in the accounts outside it."""
     names: list[str] = args.group or args.outside
     # A permission rule covers only the first group, so a second one must not work.
     if len(names) > 1:
         raise SystemExit("Search one group at a time.")
-    members: list[Source] = config.group(names[0])
+    members: list[Account] = config.group(names[0])
     if not members:
         raise SystemExit("This memory was renamed or removed. Start a new session.")
 
@@ -71,7 +73,7 @@ def _search(args: Namespace, config: Config) -> str:
         return "\n\n".join(search_notes(roots=roots, words=args.words)) or missing
 
     # Other accounts are private, so their notes about other projects stay hidden.
-    others: list[Path] = [DATA / source.name for source in config.sources if source not in members]
+    others: list[Path] = [DATA / account.name for account in config.accounts if account not in members]
     project: Project = select_project(Path.cwd())
     results: list[str] = search_notes(roots=others, words=args.words, limit=3, project=project)
     return "\n\n".join(results) or f"{missing} This command finds only notes of the current project folder."
@@ -91,7 +93,7 @@ def _parser() -> ArgumentParser:
     search_command.add_argument("words", nargs="+")
     commands.add_parser("hook", help="handle an agent event").add_argument("agent", type=Agent)
     sweep_command: ArgumentParser = commands.add_parser("sweep", help="summarize finished sessions")
-    sweep_command.add_argument("--source", required=True)
+    sweep_command.add_argument("--account", required=True)
     sweep_command.add_argument("--ended", type=Path, help="a transcript that just ended")
     return parser
 

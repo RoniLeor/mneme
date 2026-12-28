@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from phemios.hook import handle_event
-from phemios.selection import Agent, Config, Source, select_project
+from phemios.selection import Account, Agent, Config, select_project
 from phemios.store import Lesson, Memory, save_lessons
 from phemios.summary import Notes
 
@@ -29,9 +29,9 @@ def started(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 
 
 @pytest.fixture
-def config(claude: Source, codex: Source) -> Config:
-    """Configure two separate sources."""
-    return Config(since=datetime(2026, 1, 1, tzinfo=UTC), sources=(claude, codex))
+def config(claude: Account, codex: Account) -> Config:
+    """Configure two separate accounts."""
+    return Config(since=datetime(2026, 1, 1, tzinfo=UTC), accounts=(claude, codex))
 
 
 def event(name: str, transcript: Path | None, cwd: Path) -> dict[str, Any]:
@@ -40,24 +40,24 @@ def event(name: str, transcript: Path | None, cwd: Path) -> dict[str, Any]:
     return {"hook_event_name": name, "transcript_path": path, "cwd": str(cwd)}
 
 
-def save_memo(data: Path, source: Source, folder: Path, text: str, day: int) -> None:
+def save_memo(data: Path, account: Account, folder: Path, text: str, day: int) -> None:
     """Save a memo that changed on a day in January 2026."""
-    memory: Memory = Memory(data / source.name)
+    memory: Memory = Memory(data / account.name)
     memory.save(
         project=select_project(folder),
         session="one",
-        notes=Notes(session=f"# Did {source.name}", project=text),
+        notes=Notes(session=f"# Did {account.name}", project=text),
     )
     time: float = datetime(2026, 1, day, 12).timestamp()
     os.utime(memory.root / select_project(folder).slug / "memo.md", (time, time))
 
 
-def test_separate_source_reads_only_its_memo(
-    config: Config, claude: Source, codex: Source, started: list[list[str]], tmp_path: Path
+def test_separate_account_reads_only_its_memo(
+    config: Config, claude: Account, codex: Account, started: list[list[str]], tmp_path: Path
 ) -> None:
     """A Claude session gets no Codex notes and starts no Codex sweep."""
-    save_memo(tmp_path, source=claude, folder=tmp_path, text="- Use uv", day=1)
-    save_memo(tmp_path, source=codex, folder=tmp_path, text="- Codex only", day=2)
+    save_memo(tmp_path, account=claude, folder=tmp_path, text="- Use uv", day=1)
+    save_memo(tmp_path, account=codex, folder=tmp_path, text="- Codex only", day=2)
     start: dict[str, Any] = event("SessionStart", claude.home / "projects/app/new.jsonl", tmp_path)
 
     context: str = handle_event(agent=Agent.CLAUDE, event=start, config=config, data=tmp_path)
@@ -68,15 +68,15 @@ def test_separate_source_reads_only_its_memo(
     assert [command[-1] for command in started] == ["claude"]
 
 
-def test_fused_sources_read_both_memos(
-    claude: Source, codex: Source, started: list[list[str]], tmp_path: Path
+def test_fused_accounts_read_both_memos(
+    claude: Account, codex: Account, started: list[list[str]], tmp_path: Path
 ) -> None:
     """The newest memo comes first, and both agents are swept."""
     fused: Config = Config(
-        since=datetime(2026, 1, 1, tzinfo=UTC), sources=(claude, replace(codex, group="claude"))
+        since=datetime(2026, 1, 1, tzinfo=UTC), accounts=(claude, replace(codex, group="claude"))
     )
-    save_memo(tmp_path, source=claude, folder=tmp_path, text="- Old", day=1)
-    save_memo(tmp_path, source=codex, folder=tmp_path, text="- New", day=2)
+    save_memo(tmp_path, account=claude, folder=tmp_path, text="- Old", day=1)
+    save_memo(tmp_path, account=codex, folder=tmp_path, text="- New", day=2)
     start: dict[str, Any] = event("SessionStart", claude.home / "projects/app/new.jsonl", tmp_path)
 
     context: str = handle_event(agent=Agent.CLAUDE, event=start, config=fused, data=tmp_path)
@@ -87,11 +87,11 @@ def test_fused_sources_read_both_memos(
 
 @pytest.mark.parametrize(("group", "expected"), [("home", True), ("claude", False)])
 def test_other_accounts_are_only_for_requests(
-    claude: Source, codex: Source, started: list[list[str]], tmp_path: Path, group: str, expected: bool
+    claude: Account, codex: Account, started: list[list[str]], tmp_path: Path, group: str, expected: bool
 ) -> None:
     """A project without notes explains both searches, but does not name the other group."""
     config: Config = Config(
-        since=datetime(2026, 1, 1, tzinfo=UTC), sources=(claude, replace(codex, group=group))
+        since=datetime(2026, 1, 1, tzinfo=UTC), accounts=(claude, replace(codex, group=group))
     )
     folder: Path = tmp_path / "my app"
     start: dict[str, Any] = event("SessionStart", claude.home / "projects/app/new.jsonl", folder)
@@ -106,11 +106,11 @@ def test_other_accounts_are_only_for_requests(
 
 @pytest.mark.parametrize(("group", "expected"), [("codex", False), ("claude", True)])
 def test_lessons_reach_only_their_group(
-    claude: Source, codex: Source, started: list[list[str]], tmp_path: Path, group: str, expected: bool
+    claude: Account, codex: Account, started: list[list[str]], tmp_path: Path, group: str, expected: bool
 ) -> None:
     """A project without a memo gets the lessons of its own group."""
     config: Config = Config(
-        since=datetime(2026, 1, 1, tzinfo=UTC), sources=(claude, replace(codex, group=group))
+        since=datetime(2026, 1, 1, tzinfo=UTC), accounts=(claude, replace(codex, group=group))
     )
     save_lessons(root=tmp_path / "claude", lessons=[Lesson(text="Own habit", sessions=("a", "b"))])
     save_lessons(root=tmp_path / "codex", lessons=[Lesson(text="Codex habit", sessions=("a", "b"))])
@@ -135,7 +135,7 @@ def test_end_starts_sweep_for_session(
 def test_unknown_transcript_does_nothing(
     monkeypatch: pytest.MonkeyPatch,
     config: Config,
-    claude: Source,
+    claude: Account,
     started: list[list[str]],
     tmp_path: Path,
 ) -> None:
@@ -150,7 +150,7 @@ def test_unknown_transcript_does_nothing(
 def test_missing_transcript_uses_home_variable(
     monkeypatch: pytest.MonkeyPatch,
     config: Config,
-    codex: Source,
+    codex: Account,
     started: list[list[str]],
     tmp_path: Path,
 ) -> None:
@@ -163,7 +163,7 @@ def test_missing_transcript_uses_home_variable(
 
 
 def test_background_sweep_ignores_project_code(
-    monkeypatch: pytest.MonkeyPatch, config: Config, claude: Source, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, config: Config, claude: Account, tmp_path: Path
 ) -> None:
     """A project file cannot replace a standard module."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))

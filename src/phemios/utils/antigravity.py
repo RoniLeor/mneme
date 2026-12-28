@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from phemios.hook import handle_event
-from phemios.selection import Agent, Config, Source, select_source
+from phemios.selection import Account, Agent, Config, select_account
 from phemios.store import record_session
 from phemios.transcript import Session
 
@@ -20,12 +20,12 @@ def handle_antigravity(event: dict[str, Any], config: Config, data: Path) -> str
         return ""
 
     path: Path = Path(transcript).resolve()
-    source: Source | None = select_source(sources=config.sources, agent=Agent.ANTIGRAVITY, path=path)
-    if source is None:
+    account: Account | None = select_account(accounts=config.accounts, agent=Agent.ANTIGRAVITY, path=path)
+    if account is None:
         return ""
 
     session: Session = Session(path=path, agent=Agent.ANTIGRAVITY, cwd=Path(folder))
-    record_session(root=data / source.name, session=session)
+    record_session(root=data / account.name, session=session)
     start: dict[str, Any] = {"hook_event_name": "SessionStart", "transcript_path": transcript, "cwd": folder}
     context: str = handle_event(agent=Agent.ANTIGRAVITY, event=start, config=config, data=data)
     return json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": context}}]}) if context else ""

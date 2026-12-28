@@ -1,4 +1,4 @@
-"""Read, save, and search the notes of agent sources."""
+"""Read, save, and search the notes of agent accounts."""
 
 from dataclasses import dataclass
 from datetime import date
@@ -15,7 +15,7 @@ HEADLINE_CHARS: int = 140
 
 @dataclass(frozen=True)
 class Memory:
-    """Plain text notes below one source folder."""
+    """Plain text notes below one account folder."""
 
     root: Path
 

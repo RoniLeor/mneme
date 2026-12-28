@@ -5,20 +5,20 @@ import shlex
 from pathlib import Path
 from typing import Any
 
-from phemios.install import SEARCH_RULE, SETTINGS
-from phemios.selection import Agent, Source
+from phemios.selection import Account, Agent
+from phemios.utils.install import SEARCH_RULE, SETTINGS
 
 
-def plan_removal(sources: list[Source]) -> dict[Path, dict[str, Any]]:
+def plan_removal(accounts: list[Account]) -> dict[Path, dict[str, Any]]:
     """Return the new content of each settings file that must change. Write nothing."""
     updates: dict[Path, dict[str, Any]] = {}
-    for source in sources:
-        path: Path = (source.home / SETTINGS[source.agent]).resolve()
+    for account in accounts:
+        path: Path = (account.home / SETTINGS[account.agent]).resolve()
         if not path.exists():
             continue
         try:
             settings: dict[str, Any] = json.loads(path.read_text())
-            if source.agent is Agent.ANTIGRAVITY:
+            if account.agent is Agent.ANTIGRAVITY:
                 changed: bool = settings.pop("phemios", None) is not None
             else:
                 changed = _remove_hooks(settings) | _remove_permission(settings)

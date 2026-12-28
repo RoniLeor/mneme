@@ -1,4 +1,4 @@
-"""Check the login of each source without using a model."""
+"""Check the login of each account without using a model."""
 
 import json
 import shlex
@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from enum import StrEnum
 from pathlib import Path
 
-from phemios.selection import Agent, Source
+from phemios.selection import Account, Agent
 from phemios.summary import agent_environment
 
 TIMEOUT_SECONDS: int = 10
@@ -19,7 +19,7 @@ STATUS: dict[Agent, list[str]] = {
 
 
 class Login(StrEnum):
-    """The login state of one source."""
+    """The login state of one account."""
 
     SIGNED_IN = "signed in"
     SIGNED_OUT = "sign-in needed"
@@ -27,38 +27,38 @@ class Login(StrEnum):
     UNKNOWN = "login not checked"
 
 
-def check_logins(sources: list[Source]) -> dict[Path, Login]:
+def check_logins(accounts: list[Account]) -> dict[Path, Login]:
     """Return the login state for each home folder."""
     with ThreadPoolExecutor() as pool:
-        return dict(zip((source.home for source in sources), pool.map(_check, sources), strict=True))
+        return dict(zip((account.home for account in accounts), pool.map(_check, accounts), strict=True))
 
 
-def login_command(source: Source) -> str:
-    """Return the shell command that signs in to this source."""
-    if source.agent is Agent.ANTIGRAVITY:
+def login_command(account: Account) -> str:
+    """Return the shell command that signs in to this account."""
+    if account.agent is Agent.ANTIGRAVITY:
         return "agy login"
-    if source.agent is Agent.CODEX:
-        return f"CODEX_HOME={shlex.quote(str(source.home))} codex login"
-    if source.home == (Path.home() / ".claude").resolve():
+    if account.agent is Agent.CODEX:
+        return f"CODEX_HOME={shlex.quote(str(account.home))} codex login"
+    if account.home == (Path.home() / ".claude").resolve():
         return "env -u CLAUDE_CONFIG_DIR claude auth login"
-    return f"CLAUDE_CONFIG_DIR={shlex.quote(str(source.home))} claude auth login"
+    return f"CLAUDE_CONFIG_DIR={shlex.quote(str(account.home))} claude auth login"
 
 
-def _check(source: Source) -> Login:
+def _check(account: Account) -> Login:
     """Ask the agent command. Never show its output, because it can contain personal data."""
-    if not source.home.is_dir():
+    if not account.home.is_dir():
         return Login.UNKNOWN
 
     try:
         result: subprocess.CompletedProcess[str] = subprocess.run(
-            STATUS[source.agent],
-            env=agent_environment(agent=source.agent, home=source.home),
+            STATUS[account.agent],
+            env=agent_environment(agent=account.agent, home=account.home),
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=TIMEOUT_SECONDS,
         )
-        if source.agent is Agent.CLAUDE:
+        if account.agent is Agent.CLAUDE:
             return Login.SIGNED_IN if json.loads(result.stdout)["loggedIn"] else Login.SIGNED_OUT
     except FileNotFoundError:
         return Login.MISSING

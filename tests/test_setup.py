@@ -1,19 +1,21 @@
 """Check agent detection, logins, and the animation."""
 
 import re
+from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
 
 import pytest
 
-from phemios.selection import Agent, Source
+from phemios.selection import Account, Agent, Config
 from phemios.setup.animation import frame, pixels, play
 from phemios.setup.login import Login, check_logins, login_command
 from phemios.setup.logo import WORD_LEFT, WORD_TOP
+from phemios.setup.review import review_text
 from phemios.setup.shape import STRING_COLOR, WORD
 from phemios.setup.sky import HEIGHT, MOON, WIDTH, Place
 from phemios.setup.style import Color, nearest
-from phemios.setup.wizard import find_sources
+from phemios.setup.wizard import find_accounts
 
 
 class Screen(StringIO):
@@ -25,7 +27,7 @@ class Screen(StringIO):
 
 
 def test_real_homes_are_found_once(tmp_path: Path) -> None:
-    """Links and helper folders do not add sources."""
+    """Links and helper folders do not add accounts."""
     for folder in (
         ".claude/projects",
         ".claude-work/projects",
@@ -38,9 +40,9 @@ def test_real_homes_are_found_once(tmp_path: Path) -> None:
         (tmp_path / file).touch()
     (tmp_path / ".claude-link").symlink_to(tmp_path / ".claude")
 
-    found: list[Source] = find_sources(tmp_path)
+    found: list[Account] = find_accounts(tmp_path)
 
-    assert sorted((source.name, source.group) for source in found) == [
+    assert sorted((account.name, account.group) for account in found) == [
         (name, name) for name in ("antigravity", "claude", "claude-work", "codex")
     ]
 
@@ -51,7 +53,7 @@ def test_real_homes_are_found_once(tmp_path: Path) -> None:
 )
 def test_title_names_the_agent_once(name: str, title: str) -> None:
     """A title has no repeated agent name."""
-    assert Source(agent=Agent.CLAUDE, home=Path("/h") / name, group="x").title == title
+    assert Account(agent=Agent.CLAUDE, home=Path("/h") / name, group="x").title == title
 
 
 @pytest.mark.parametrize(
@@ -69,9 +71,9 @@ def test_title_names_the_agent_once(name: str, title: str) -> None:
 )
 def test_login_state_is_read(
     monkeypatch: pytest.MonkeyPatch,
-    claude: Source,
-    codex: Source,
-    antigravity: Source,
+    claude: Account,
+    codex: Account,
+    antigravity: Account,
     tmp_path: Path,
     command: str,
     output: str,
@@ -83,12 +85,12 @@ def test_login_state_is_read(
     script.write_text(f"#!/bin/sh\necho '{output}'\nexit {code}\n")
     script.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
-    source: Source = {"claude": claude, "codex": codex, "agy": antigravity}[command]
+    account: Account = {"claude": claude, "codex": codex, "agy": antigravity}[command]
 
-    assert check_logins([source]) == {source.home: expected}
+    assert check_logins([account]) == {account.home: expected}
 
 
-def test_missing_command_does_not_stop_setup(monkeypatch: pytest.MonkeyPatch, codex: Source) -> None:
+def test_missing_command_does_not_stop_setup(monkeypatch: pytest.MonkeyPatch, codex: Account) -> None:
     """The person learns which command is not installed."""
     monkeypatch.setenv("PATH", "/nowhere")
     monkeypatch.setattr("phemios.summary.process.EXTRA_PATH", "")
@@ -101,7 +103,7 @@ def test_missing_home_is_not_checked(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     (tmp_path / "codex").write_text("#!/bin/sh\nmkdir -p $CODEX_HOME\n")
     (tmp_path / "codex").chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
-    gone: Source = Source(agent=Agent.CODEX, home=tmp_path / "gone", group="x")
+    gone: Account = Account(agent=Agent.CODEX, home=tmp_path / "gone", group="x")
 
     assert check_logins([gone]) == {gone.home: Login.UNKNOWN}
     assert not gone.home.exists()
@@ -110,13 +112,13 @@ def test_missing_home_is_not_checked(monkeypatch: pytest.MonkeyPatch, tmp_path: 
 def test_login_command_selects_the_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The default Claude home needs no variable, and other paths are quoted."""
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    default: Source = Source(agent=Agent.CLAUDE, home=(tmp_path / ".claude").resolve(), group="x")
-    other: Source = Source(agent=Agent.CLAUDE, home=Path("/a b/.claude-x"), group="x")
-    codex: Source = Source(agent=Agent.CODEX, home=Path("/h/.codex"), group="x")
+    default: Account = Account(agent=Agent.CLAUDE, home=(tmp_path / ".claude").resolve(), group="x")
+    other: Account = Account(agent=Agent.CLAUDE, home=Path("/a b/.claude-x"), group="x")
+    codex: Account = Account(agent=Agent.CODEX, home=Path("/h/.codex"), group="x")
 
     assert login_command(default) == "env -u CLAUDE_CONFIG_DIR claude auth login"
     assert login_command(other) == "CLAUDE_CONFIG_DIR='/a b/.claude-x' claude auth login"
-    assert login_command(Source(agent=Agent.ANTIGRAVITY, home=Path("/h/.gemini"), group="x")) == "agy login"
+    assert login_command(Account(agent=Agent.ANTIGRAVITY, home=Path("/h/.gemini"), group="x")) == "agy login"
     assert login_command(codex) == "CODEX_HOME=/h/.codex codex login"
 
 
@@ -195,3 +197,16 @@ def test_animation_is_skipped(monkeypatch: pytest.MonkeyPatch, name: str, value:
     play(screen)
 
     assert screen.getvalue() == ""
+
+
+def test_review_shows_effects_before_files() -> None:
+    """A window with 24 rows shows every effect, also with five agents."""
+    accounts: tuple[Account, ...] = tuple(
+        Account(agent=Agent.CLAUDE, home=Path(f"/h/.claude-{name}"), group=name) for name in "abcde"
+    )
+    config: Config = Config(since=datetime(2026, 1, 1, tzinfo=UTC), accounts=accounts)
+
+    text: str = review_text(config, moved=[accounts[0]], files=[account.home for account in accounts])
+
+    assert text.index("without asking") < text.index("notes move") < text.index("Phemios updates")
+    assert text[: text.index("Phemios updates")].count("\n") < 12

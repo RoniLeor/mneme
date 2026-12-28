@@ -78,7 +78,7 @@ You run no commands. Each account keeps its own notes and login. It reads the no
 Phemios is the singer in Homer's Odyssey. He tells the old stories with a lyre, so that nobody forgets them. In the picture, each light that reaches the lyre becomes a star: your sessions become notes. The three bars of the E are its strings.
 
 `selection/` finds the account, project, and model. `transcript/` reads sessions. `summary/` calls the model. `store/` keeps the notes.
-`sweep.py` connects them, and `hook.py` starts them.
+`utils/` connects Phemios to the settings and events of each agent. `sweep.py` connects the parts, and `hook.py` starts them.
 
 ```bash
 uv run ruff format --check && uv run ruff check && uv run ty check && uv run pyright && uv run pytest

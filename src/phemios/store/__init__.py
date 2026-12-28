@@ -1,4 +1,4 @@
-"""Keep the notes and progress of each source on disk."""
+"""Keep the notes and progress of each account on disk."""
 
 from .file import write_atomic
 from .lesson import Lesson, learn, load_lessons, repeated_lessons, save_lessons
