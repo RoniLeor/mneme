@@ -45,8 +45,9 @@ If the terminal cannot find `phemios` later, open a new terminal.
 - **A session starts:** the agent gets the project notes, the newest headlines, and the lessons.
 - **You mention earlier work:** the agent searches the notes itself.
 - **You repeat a request in another session:** it becomes a short lesson on how to approach it next time.
+- **You ask about another account:** for example, "What did Codex do here?" The agent then gets at most three short summaries.
 
-You run no commands. Each account keeps its own notes and login, unless you choose to share them.
+You run no commands. Each account keeps its own notes and login. It reads the notes of another account only if you share them in the setup, or ask for them.
 
 ## Good to know
 
@@ -55,6 +56,7 @@ You run no commands. Each account keeps its own notes and login, unless you choo
 - Automated `agy` runs also receive the notes of their project.
 - Antigravity does not report the end of a session, so its sessions always wait for these 30 minutes.
 - The conversation text goes only to the company of the agent that you used. If agents share memory, the notes also go to the companies of the other agents.
+- If you ask about another account, its summaries go to the agent that you ask, and can become part of that agent's notes. Claude normally asks for permission first. For Codex, Antigravity, and automatic approval modes, only an instruction prevents a search that you did not ask for.
 - Common password and key formats are removed before the model reads the text. The filter cannot find all of them.
 - Lessons apply to all projects of an account. The model can sometimes learn a wrong one: delete its line in `lessons.txt`.
 - To change the shared accounts, run `phemios setup` again. If you separate them, facts that the notes already repeated stay. To update, run the install command again.

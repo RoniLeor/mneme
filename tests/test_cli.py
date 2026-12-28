@@ -10,6 +10,20 @@ from pathlib import Path
 import pytest
 
 from phemios import cli
+from phemios.selection import Project
+from phemios.store import Memory
+from phemios.summary import Notes
+
+SOURCES: str = """since = 2026-01-01T00:00:00Z
+[[sources]]
+agent = "claude"
+home = "/x/.claude"
+group = "work"
+[[sources]]
+agent = "codex"
+home = "/x/.codex"
+group = "private"
+"""
 
 
 @pytest.fixture(autouse=True)
@@ -74,24 +88,67 @@ def test_command_explains_what_is_missing(
         run(monkeypatch, *arguments)
 
 
-@pytest.mark.parametrize("second", [["--group", "b"], ["--group=b"], ["--gro", "b"]])
+@pytest.mark.parametrize("option", ["--group", "--outside"])
+@pytest.mark.parametrize("second", [["{}", "b"], ["{}=b"], ["{:.5}", "b"]])
 def test_search_refuses_a_second_group(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, second: list[str]
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, option: str, second: list[str]
 ) -> None:
     """A command allowed for one group cannot read another group."""
-    (tmp_path / "sources.toml").write_text("since = 2026-01-01T00:00:00Z\nsources = []\n")
+    (tmp_path / "sources.toml").write_text(SOURCES)
 
     with pytest.raises(SystemExit, match="one group"):
-        run(monkeypatch, "search", "--group", "a", "word", *second)
+        run(monkeypatch, "search", option, "a", "word", *(part.format(option) for part in second))
 
 
-def test_unknown_group_names_no_other_group(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--group", "work", "--outside", "work", "word"],
+        ["--group", "work", "word", "--outside=work"],
+        ["--group", "work", "word", "--out", "work"],
+        ["--outside", "work", "--group", "work", "word"],
+    ],
+)
+def test_allowed_search_cannot_look_outside(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    arguments: list[str],
+) -> None:
+    """The permission rule for one group never covers the other accounts."""
+    (tmp_path / "sources.toml").write_text(SOURCES)
+
+    with pytest.raises(SystemExit):
+        run(monkeypatch, "search", *arguments)
+    assert "not allowed with argument" in capsys.readouterr().err
+
+
+def test_outside_search_returns_three_notes_of_others(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Better and newer matches from the own group do not hide the other account."""
+    (tmp_path / "sources.toml").write_text(SOURCES)
+    project: Project = Project(Path("/x/app"))
+    for number in range(4):
+        for name, text in (("codex", "# Theirs\n- lock"), ("claude", "# Own lock\n- lock")):
+            memory: Memory = Memory(tmp_path / "data" / name)
+            memory.save(project=project, session=str(number), notes=Notes(session=text, project="p"))
+
+    run(monkeypatch, "search", "--outside", "work", "lock")
+
+    output: str = capsys.readouterr().out
+    assert (output.count("# Theirs"), output.count("# Own")) == (3, 0)
+
+
+@pytest.mark.parametrize("option", ["--group", "--outside"])
+def test_unknown_group_names_no_other_group(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, option: str
+) -> None:
     """An agent cannot learn the name of another account's memory."""
-    source: str = '[[sources]]\nagent = "claude"\nhome = "/x/.claude"\ngroup = "private"\n'
-    (tmp_path / "sources.toml").write_text(f"since = 2026-01-01T00:00:00Z\n{source}")
+    (tmp_path / "sources.toml").write_text(SOURCES)
 
     with pytest.raises(SystemExit, match="Start a new session") as error:
-        run(monkeypatch, "search", "--group", "old", "word")
+        run(monkeypatch, "search", option, "old", "word")
     assert "private" not in str(error.value)
 
 

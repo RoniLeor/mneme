@@ -1,6 +1,7 @@
 """Respond to session events from Claude Code and Codex, and build the context for every agent."""
 
 import os
+import shlex
 import subprocess
 import sys
 from datetime import date
@@ -28,9 +29,21 @@ def handle_event(agent: Agent, event: dict[str, Any], config: Config, data: Path
     members: list[Source] = config.group(source.group)
     for member in members:
         _start_sweep(source=member, root=data / member.name, ended=None)
-    notes: str = _notes(members=members, project=select_project(Path(event["cwd"])), data=data)
+    project: Project = select_project(Path(event["cwd"]))
+    notes: str = _notes(members=members, project=project, data=data)
     habits: str = _habits([data / member.name for member in members])
-    return "\n\n".join(part for part in (notes, habits) if part)
+    others: str = _others(group=source.group, project=project) if len(members) < len(config.sources) else ""
+    return "\n\n".join(part for part in (notes, habits, others) if part)
+
+
+def _others(group: str, project: Project) -> str:
+    """Tell the agent how to read the notes of other accounts, but only on request."""
+    return (
+        "Other accounts on this computer have separate notes. "
+        "Only if the user asks in this session what another agent or account did, run: "
+        f"phemios search --outside {group} {shlex.quote(project.root.name)} <agent> <topic words>\n"
+        "Never do this on your own, also not when your own search finds nothing."
+    )
 
 
 def _habits(roots: list[Path]) -> str:

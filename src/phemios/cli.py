@@ -52,13 +52,26 @@ def main() -> None:
                 raise SystemExit(f"Unknown source: {args.source}")
             sweep(source=source, since=config.since, root=DATA / source.name, ended=args.ended)
         case "search":
-            # A permission rule covers only the first group, so a second one must not work.
-            if len(args.group) > 1:
-                raise SystemExit("Search one group at a time.")
-            roots: list[Path] = [DATA / member.name for member in config.group(args.group[0])]
-            if not roots:
-                raise SystemExit("This memory was renamed or removed. Start a new session.")
-            print("\n\n".join(search_notes(roots=roots, words=args.words)) or "No match.")
+            print(_search(args=args, config=config))
+
+
+def _search(args: Namespace, config: Config) -> str:
+    """Search one group, or only the sources outside it."""
+    names: list[str] = args.group or args.outside
+    # A permission rule covers only the first group, so a second one must not work.
+    if len(names) > 1:
+        raise SystemExit("Search one group at a time.")
+    members: list[Source] = config.group(names[0])
+    if not members:
+        raise SystemExit("This memory was renamed or removed. Start a new session.")
+
+    limit: int = 5
+    if args.outside:
+        members = [source for source in config.sources if source not in members]
+        limit = 3
+    roots: list[Path] = [DATA / member.name for member in members]
+    results: list[str] = search_notes(roots=roots, words=args.words, limit=limit)
+    return "\n\n".join(results) or "No match. A session that is still open may not have notes yet."
 
 
 def _parser() -> ArgumentParser:
@@ -68,7 +81,10 @@ def _parser() -> ArgumentParser:
     commands.add_parser("setup", help="find agents, then share or separate their memory")
     commands.add_parser("uninstall", help="remove the hooks and the program, and keep or delete the notes")
     search_command: ArgumentParser = commands.add_parser("search", help="find session summaries")
-    search_command.add_argument("--group", required=True, action="append")
+    # Only one option is accepted, so the permission rule for --group never covers --outside.
+    scope = search_command.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--group", action="append", help="search this memory")
+    scope.add_argument("--outside", action="append", help="search every memory except this one")
     search_command.add_argument("words", nargs="+")
     commands.add_parser("hook", help="handle an agent event").add_argument("agent", type=Agent)
     sweep_command: ArgumentParser = commands.add_parser("sweep", help="summarize finished sessions")
