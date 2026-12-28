@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from mneme.store import Lesson, learn, load_lessons, repeated_lessons, save_lessons
-from mneme.store.lesson import REPEATED_LIMIT, SINGLE_LIMIT
-from mneme.summary import Request
+from phemios.store import Lesson, learn, load_lessons, repeated_lessons, save_lessons
+from phemios.store.lesson import REPEATED_LIMIT, SINGLE_LIMIT
+from phemios.summary import Request
 
 OLD: Lesson = Lesson(text="Do x", sessions=("a",))
 

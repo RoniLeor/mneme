@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from mneme.selection import Agent
-from mneme.summary import (
+from phemios.selection import Agent
+from phemios.summary import (
     Notes,
     ReplyError,
     Request,
@@ -18,7 +18,7 @@ from mneme.summary import (
     parse_requests,
     run_model,
 )
-from mneme.summary.prompt import PROJECT_LIMIT
+from phemios.summary.prompt import PROJECT_LIMIT
 
 
 def test_prompt_includes_current_notes() -> None:
@@ -121,7 +121,7 @@ def test_model_uses_only_its_own_login(
     assert run_model(agent=agent, home=tmp_path, prompt="text") == "reply"
     env: dict[str, str] = calls[0]["env"]
     assert "wrong account" not in env.values()
-    assert (env[variable], env["MNEME_ACTIVE"]) == (str(tmp_path), "1")
+    assert (env[variable], env["PHEMIOS_ACTIVE"]) == (str(tmp_path), "1")
 
 
 def test_default_claude_home_is_not_set(calls: list[dict[str, Any]]) -> None:
@@ -155,7 +155,7 @@ def test_failed_command_raises(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, 
         command.chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path) if script else os.devnull)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setattr("mneme.summary.process.EXTRA_PATH", "")
+    monkeypatch.setattr("phemios.summary.process.EXTRA_PATH", "")
 
     with pytest.raises(RunnerError, match="expired" if script else "FileNotFoundError"):
         run_model(agent=Agent.CODEX, home=tmp_path, prompt="text")

@@ -14,13 +14,13 @@ from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 from questionary import Choice
 
-from mneme import cli
-from mneme.selection import Agent, Config, Source, format_config, load_config, select_project
-from mneme.setup import command
-from mneme.setup.login import Login
-from mneme.setup.wizard import choose_agents, merge_sources
-from mneme.store import Memory
-from mneme.summary import Notes
+from phemios import cli
+from phemios.selection import Agent, Config, Source, format_config, load_config, select_project
+from phemios.setup import command
+from phemios.setup.login import Login
+from phemios.setup.wizard import choose_agents, merge_sources
+from phemios.store import Memory
+from phemios.summary import Notes
 
 ENTER: str = "\r"
 DOWN: str = "\x1b[B"
@@ -50,7 +50,7 @@ def press(
     (claude.home / "settings.json").write_text("{}")
     (codex.home / "config.toml").touch()
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setattr("mneme.setup.command.shutil.which", lambda _: "/bin/mneme")
+    monkeypatch.setattr("phemios.setup.command.shutil.which", lambda _: "/bin/phemios")
     monkeypatch.setattr(command, "is_interactive", lambda: True)
     monkeypatch.setattr(command, "check_logins", lambda sources: {s.home: Login.SIGNED_IN for s in sources})
     with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
@@ -69,6 +69,15 @@ def test_new_agents_stay_separate_by_default(
     press(ENTER + OWN + OWN + SAVE)
 
     assert load_config(config).sources == (claude, codex)
+
+
+def test_last_line_says_how_to_start(press: Press, capsys: pytest.CaptureFixture[str]) -> None:
+    """Each agent is named once, after all other steps."""
+    press(ENTER + OWN + OWN + SAVE)
+
+    assert capsys.readouterr().out.endswith(
+        "\n  Open Claude or Codex and work as usual.\n  Your next session will remember this one.\n\n"
+    )
 
 
 def test_work_and_personal_never_mix(
@@ -143,7 +152,7 @@ def test_stopped_setup_changes_nothing(press: Press, config: Path, claude: Sourc
 
     assert not config.exists()
     assert (claude.home / "settings.json").read_text() == "{}"
-    assert not (claude.home / "settings.json.mneme.bak").exists()
+    assert not (claude.home / "settings.json.phemios.bak").exists()
 
 
 def test_cancel_changes_nothing(press: Press, config: Path) -> None:
@@ -220,7 +229,7 @@ def test_agent_list_shows_how_each_agent_is_set(
         rows.extend(str(choice.title) for choice in choices)
         return []
 
-    monkeypatch.setattr("mneme.setup.wizard.pick_many", pick)
+    monkeypatch.setattr("phemios.setup.wizard.pick_many", pick)
     team: list[Source] = [replace(claude, group="work"), replace(codex, group="team"), antigravity]
     logins: dict[Path, Login] = {source.home: Login.SIGNED_IN for source in team}
     choose_agents(sources=team, checked=team[:2], new=[antigravity], logins=logins, above="")
@@ -321,11 +330,11 @@ def test_second_setup_shows_only_changes(
     """The review names agents whose earlier notes move, and no unchanged files."""
     save_note(tmp_path / "data/codex", project=tmp_path)
     press(DOWN * 2 + " " + ENTER + OWN + OWN + SAVE)
-    assert ".mneme.bak" in shown[-1]
+    assert ".phemios.bak" in shown[-1]
 
     press(ENTER + OWN + PERSONAL + SAVE)
     assert "New: Antigravity" in shown[4]
-    assert "notes move too: Codex." in shown[-1] and ".mneme.bak" not in shown[-1]
+    assert "notes move too: Codex." in shown[-1] and ".phemios.bak" not in shown[-1]
 
 
 def test_returning_agent_with_notes_is_named(press: Press, shown: list[str], tmp_path: Path) -> None:
@@ -377,7 +386,7 @@ def test_only_a_login_problem_is_shown(monkeypatch: pytest.MonkeyPatch, claude: 
         shown.append(str(choices[0].title))
         return [claude]
 
-    monkeypatch.setattr("mneme.setup.wizard.pick_many", pick)
+    monkeypatch.setattr("phemios.setup.wizard.pick_many", pick)
     choose_agents(sources=[claude], checked=[], new=[], logins={claude.home: login}, above="")
 
     assert (login in shown[0]) is (login is not Login.SIGNED_IN)
@@ -400,7 +409,7 @@ def test_search_follows_the_choice(
     capsys.readouterr()
     monkeypatch.setattr(cli, "CONFIG", config)
     monkeypatch.setattr(cli, "DATA", tmp_path / "data")
-    monkeypatch.setattr(sys, "argv", ["mneme", "search", "--group", "work", "lock"])
+    monkeypatch.setattr(sys, "argv", ["phemios", "search", "--group", "work", "lock"])
 
     cli.main()
 

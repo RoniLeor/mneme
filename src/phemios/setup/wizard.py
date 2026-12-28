@@ -5,7 +5,7 @@ from pathlib import Path
 
 from questionary import Choice
 
-from mneme.selection import Agent, Source
+from phemios.selection import Agent, Source
 
 from .login import Login
 from .prompt import Action, pick_many, pick_one

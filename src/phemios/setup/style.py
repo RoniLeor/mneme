@@ -2,7 +2,7 @@
 
 import os
 
-from mneme.selection import Agent, Source
+from phemios.selection import Agent, Source
 
 ICONS: dict[Agent, str] = {Agent.CLAUDE: "✻", Agent.CODEX: ">_", Agent.ANTIGRAVITY: "▲"}
 COLORS: dict[Agent, int] = {Agent.CLAUDE: 173, Agent.CODEX: 69, Agent.ANTIGRAVITY: 78}

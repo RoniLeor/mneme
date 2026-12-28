@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from mneme.selection import Agent
+from phemios.selection import Agent
 
 from .process import RunnerError, check, execute
 
@@ -16,7 +16,7 @@ ACTIONS: tuple[str, ...] = ("command", "read_file", "write_file", "read_url", "e
 SETTINGS: dict[str, Any] = {"permissions": {"deny": [f"{action}(*)" for action in ACTIONS]}}
 # This agent has only these instructions. The denied actions protect if a later version ignores `tools`.
 AGENT: str = """---
-name: mneme
+name: phemios
 description: Writes session notes.
 tools: []
 excludeDefaultComponents: true
@@ -31,10 +31,10 @@ def run_antigravity(model: str, home: Path, folder: str, instructions: str, prom
     """Return the reply of the model."""
     agents: Path = Path(folder) / ".agents/agents"
     agents.mkdir(parents=True)
-    (agents / "mneme.md").write_text(AGENT + instructions)
+    (agents / "phemios.md").write_text(AGENT + instructions)
     # The time limit is below the limit of `execute`, so the command still reports its conversation.
     command: list[str] = [
-        *("agy", "--model", model, "--agent", "mneme", "--settings", json.dumps(SETTINGS)),
+        *("agy", "--model", model, "--agent", "phemios", "--settings", json.dumps(SETTINGS)),
         *("--no-server", "--disable-slash-commands", "--print-timeout", "150s"),
         *("--log-file", str(Path(folder) / "agy.log")),
         *("--input-format", "stream-json", "--output-format", "stream-json", "--print="),
@@ -76,4 +76,4 @@ def _delete_conversation(name: str, home: Path, folder: str) -> None:
         finally:
             shutil.rmtree(home / "antigravity-cli/brain" / name)
     except (AttributeError, OSError, RunnerError, ValueError) as error:
-        log.warning("Cannot delete the Antigravity conversation of Mneme: %s", error)
+        log.warning("Cannot delete the Antigravity conversation of Phemios: %s", error)

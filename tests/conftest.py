@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from mneme.selection import Agent, Source
-from mneme.transcript import Session
+from phemios.selection import Agent, Source
+from phemios.transcript import Session
 
 
 @pytest.fixture

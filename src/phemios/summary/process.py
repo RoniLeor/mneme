@@ -4,9 +4,9 @@ import os
 import subprocess
 from pathlib import Path
 
-from mneme.selection import Agent
+from phemios.selection import Agent
 
-ACTIVE: str = "MNEME_ACTIVE"
+ACTIVE: str = "PHEMIOS_ACTIVE"
 TIMEOUT_SECONDS: int = 180
 EXTRA_PATH: str = f"{Path.home() / '.local/bin'}:/opt/homebrew/bin"
 CREDENTIALS: tuple[str, ...] = (

@@ -7,9 +7,9 @@ from typing import Any
 import pytest
 from conftest import append, claude_record
 
-from mneme.selection import Agent, Source
-from mneme.transcript import Batch, Session, find_sessions, open_session, read_batch
-from mneme.transcript.message import MESSAGE_LIMIT, clean
+from phemios.selection import Agent, Source
+from phemios.transcript import Batch, Session, find_sessions, open_session, read_batch
+from phemios.transcript.message import MESSAGE_LIMIT, clean
 
 
 def read(path: Path, agent: Agent = Agent.CLAUDE, offset: int = 0, limit: int = 1_000) -> Batch:

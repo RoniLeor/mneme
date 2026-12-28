@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from mneme.selection import Agent, Source
-from mneme.setup.animation import frame, play
-from mneme.setup.login import Login, check_logins, login_command
-from mneme.setup.particle import HEIGHT, PLAYED, WIDTH, pixels
-from mneme.setup.shape import LOGO, Pixels
-from mneme.setup.wizard import find_sources
+from phemios.selection import Agent, Source
+from phemios.setup.animation import frame, play
+from phemios.setup.login import Login, check_logins, login_command
+from phemios.setup.particle import HEIGHT, PLAYED, WIDTH, pixels
+from phemios.setup.shape import LOGO, Pixels
+from phemios.setup.wizard import find_sources
 
 
 class Screen(StringIO):
@@ -88,7 +88,7 @@ def test_login_state_is_read(
 def test_missing_command_does_not_stop_setup(monkeypatch: pytest.MonkeyPatch, codex: Source) -> None:
     """The person learns which command is not installed."""
     monkeypatch.setenv("PATH", "/nowhere")
-    monkeypatch.setattr("mneme.summary.process.EXTRA_PATH", "")
+    monkeypatch.setattr("phemios.summary.process.EXTRA_PATH", "")
 
     assert check_logins([codex]) == {codex.home: Login.MISSING}
 
@@ -149,7 +149,7 @@ def terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in {"TERM": "xterm-256color", "COLUMNS": "100", "LINES": "40"}.items():
         monkeypatch.setenv(name, value)
     monkeypatch.delenv("NO_COLOR", raising=False)
-    monkeypatch.setattr("mneme.setup.animation.sleep", lambda _: None)
+    monkeypatch.setattr("phemios.setup.animation.sleep", lambda _: None)
 
 
 @pytest.mark.usefixtures("terminal")
@@ -159,7 +159,7 @@ def test_interrupt_shows_last_frame(monkeypatch: pytest.MonkeyPatch) -> None:
     def interrupt(_: float) -> None:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr("mneme.setup.animation.sleep", interrupt)
+    monkeypatch.setattr("phemios.setup.animation.sleep", interrupt)
     screen: Screen = Screen()
 
     play(screen)

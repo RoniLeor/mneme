@@ -6,8 +6,8 @@ from datetime import datetime
 from pathlib import Path
 from time import time
 
-from mneme.selection import Agent, Project, Source, select_project
-from mneme.store import (
+from phemios.selection import Agent, Project, Source, select_project
+from phemios.store import (
     Lesson,
     Memory,
     Progress,
@@ -18,7 +18,7 @@ from mneme.store import (
     save_lessons,
     try_lock,
 )
-from mneme.summary import (
+from phemios.summary import (
     Notes,
     ReplyError,
     RunnerError,
@@ -27,7 +27,7 @@ from mneme.summary import (
     parse_requests,
     run_model,
 )
-from mneme.transcript import Batch, Session, find_sessions, open_session, read_batch
+from phemios.transcript import Batch, Session, find_sessions, open_session, read_batch
 
 type Runner = Callable[[Agent, Path, str], str]
 

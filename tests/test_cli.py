@@ -9,22 +9,22 @@ from pathlib import Path
 
 import pytest
 
-from mneme import cli
+from phemios import cli
 
 
 @pytest.fixture(autouse=True)
 def paths(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Keep each command inside a temporary home."""
-    monkeypatch.delenv("MNEME_ACTIVE", raising=False)
+    monkeypatch.delenv("PHEMIOS_ACTIVE", raising=False)
     monkeypatch.setattr(cli, "CONFIG", tmp_path / "sources.toml")
     monkeypatch.setattr(cli, "DATA", tmp_path / "data")
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setattr(shutil, "which", lambda _: "/bin/mneme")
+    monkeypatch.setattr(shutil, "which", lambda _: "/bin/phemios")
 
 
 def run(monkeypatch: pytest.MonkeyPatch, *arguments: str, stdin: StringIO | None = None) -> None:
     """Run the command with arguments and input."""
-    monkeypatch.setattr(sys, "argv", ["mneme", *arguments])
+    monkeypatch.setattr(sys, "argv", ["phemios", *arguments])
     monkeypatch.setattr(sys, "stdin", stdin or StringIO())
     cli.main()
 
@@ -41,7 +41,7 @@ def test_hook_is_silent_before_setup(
 def test_own_model_call_does_not_start_hooks(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The guard returns before it reads the configuration."""
     (tmp_path / "sources.toml").write_text("invalid")
-    monkeypatch.setenv("MNEME_ACTIVE", "1")
+    monkeypatch.setenv("PHEMIOS_ACTIVE", "1")
 
     run(monkeypatch, "hook", "codex")
 
@@ -60,7 +60,11 @@ def test_hook_ignores_unknown_transcript(
 
 @pytest.mark.parametrize(
     ("arguments", "message"),
-    [(["setup"], "in a terminal"), (["search", "--group", "x", "y"], "mneme setup")],
+    [
+        (["setup"], "in a terminal"),
+        (["uninstall"], "in a terminal"),
+        (["search", "--group", "x", "y"], "phemios setup"),
+    ],
 )
 def test_command_explains_what_is_missing(
     monkeypatch: pytest.MonkeyPatch, arguments: list[str], message: str
@@ -93,7 +97,7 @@ def test_unknown_group_names_no_other_group(monkeypatch: pytest.MonkeyPatch, tmp
 
 def test_hooks_do_not_load_the_menu_library() -> None:
     """Every session start runs the command, so it must load quickly."""
-    code: str = "import sys, mneme.cli; print('questionary' in sys.modules)"
+    code: str = "import sys, phemios.cli; print('questionary' in sys.modules)"
     result: subprocess.CompletedProcess[str] = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )

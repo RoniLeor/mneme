@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from mneme.selection import Agent
+from phemios.selection import Agent
 
 MESSAGE_LIMIT: int = 2_000
 INJECTED: tuple[str, ...] = (

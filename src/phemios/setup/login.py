@@ -7,8 +7,8 @@ from concurrent.futures import ThreadPoolExecutor
 from enum import StrEnum
 from pathlib import Path
 
-from mneme.selection import Agent, Source
-from mneme.summary import agent_environment
+from phemios.selection import Agent, Source
+from phemios.summary import agent_environment
 
 TIMEOUT_SECONDS: int = 10
 STATUS: dict[Agent, list[str]] = {

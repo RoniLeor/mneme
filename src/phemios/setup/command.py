@@ -6,9 +6,9 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
-from mneme.install import plan_hooks, save_hooks
-from mneme.selection import Agent, Config, Source, format_config, load_config
-from mneme.store import write_atomic
+from phemios.install import plan_hooks, save_hooks
+from phemios.selection import Agent, Config, Source, format_config, load_config
+from phemios.store import write_atomic
 
 from .animation import play
 from .flow import ask_sources
@@ -19,9 +19,9 @@ from .wizard import find_sources, merge_sources, short_path
 
 def run_setup(path: Path, data: Path) -> None:
     """Ask the questions. Write nothing before the last confirmation."""
-    executable: str | None = shutil.which("mneme")
+    executable: str | None = shutil.which("phemios")
     if executable is None or not is_interactive():
-        raise SystemExit("Install the `mneme` command, then run `mneme setup` in a terminal.")
+        raise SystemExit("Install the `phemios` command, then run `phemios setup` in a terminal.")
 
     current: Config | None = _load_current(path)
     known: tuple[Source, ...] = current.sources if current else ()
@@ -56,7 +56,7 @@ def run_setup(path: Path, data: Path) -> None:
     write_atomic(path=path, text=format_config(config))
     for group in dict.fromkeys(source.group for source in config.sources):
         print(f"  {paint('  +  ', GRAY).join(label(source) for source in config.group(group))}")
-    print(f"\n  {paint('✓', GREEN)} Mneme is ready. Work as usual, it runs in the background.\n")
+    print(f"\n  {paint('✓', GREEN)} Phemios is ready.\n")
     _show_next_steps(config=config, logins=logins)
 
 
@@ -90,7 +90,7 @@ def _review_text(config: Config, moved: list[Source], files: list[Path]) -> str:
         names: str = "  +  ".join(f"{ICONS[source.agent]} {source.title}" for source in members)
         lines.append(f"{names}  ({'shared memory' if len(members) > 1 else 'own memory'})")
     if files:
-        lines += ["", "Mneme updates these files and keeps a .mneme.bak copy:"]
+        lines += ["", "Phemios updates these files and keeps a .phemios.bak copy:"]
         lines += [f"  {short_path(file)}" for file in files]
     lines.append("")
     if any(source.agent is Agent.CLAUDE for source in config.sources):
@@ -101,7 +101,7 @@ def _review_text(config: Config, moved: list[Source], files: list[Path]) -> str:
 
 
 def _show_next_steps(config: Config, logins: dict[Path, Login]) -> None:
-    """Print only the steps that a person must do."""
+    """Print the steps that a person must do, and then how to start."""
     for source in config.sources:
         match logins[source.home]:
             case Login.SIGNED_OUT:
@@ -115,4 +115,6 @@ def _show_next_steps(config: Config, logins: dict[Path, Login]) -> None:
                 continue
     codex: list[str] = [source.title for source in config.sources if source.agent is Agent.CODEX]
     if codex:
-        print(f"  In {' and '.join(codex)}, type /hooks once and trust the two Mneme hooks.\n")
+        print(f"  In {' and '.join(codex)}, type /hooks once and trust the two Phemios hooks.\n")
+    agents: str = " or ".join(dict.fromkeys(source.agent.capitalize() for source in config.sources))
+    print(f"  Open {agents} and work as usual.\n  Your next session will remember this one.\n")

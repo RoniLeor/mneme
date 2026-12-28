@@ -4,10 +4,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from mneme.hook import handle_event
-from mneme.selection import Agent, Config, Source, select_source
-from mneme.store import record_session
-from mneme.transcript import Session
+from phemios.hook import handle_event
+from phemios.selection import Agent, Config, Source, select_source
+from phemios.store import record_session
+from phemios.transcript import Session
 
 
 def handle_antigravity(event: dict[str, Any], config: Config, data: Path) -> str:

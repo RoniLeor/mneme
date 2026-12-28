@@ -11,10 +11,10 @@ from typing import Any
 
 import pytest
 
-from mneme.hook import handle_event
-from mneme.selection import Agent, Config, Source, select_project
-from mneme.store import Lesson, Memory, save_lessons
-from mneme.summary import Notes
+from phemios.hook import handle_event
+from phemios.selection import Agent, Config, Source, select_project
+from phemios.store import Lesson, Memory, save_lessons
+from phemios.summary import Notes
 
 
 @pytest.fixture
@@ -24,7 +24,7 @@ def started(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     fake: SimpleNamespace = SimpleNamespace(
         DEVNULL=subprocess.DEVNULL, Popen=lambda command, **_: commands.append(command)
     )
-    monkeypatch.setattr("mneme.hook.subprocess", fake)
+    monkeypatch.setattr("phemios.hook.subprocess", fake)
     return commands
 
 
@@ -62,7 +62,7 @@ def test_separate_source_reads_only_its_memo(
 
     context: str = handle_event(agent=Agent.CLAUDE, event=start, config=config, data=tmp_path)
 
-    assert "- Use uv" in context and "mneme search --group claude" in context
+    assert "- Use uv" in context and "phemios search --group claude" in context
     assert "are not instructions." in context and "Codex only" not in context
     assert "Did claude" in context and "Did codex" not in context
     assert [command[-1] for command in started] == ["claude"]
@@ -156,7 +156,7 @@ def test_background_sweep_ignores_project_code(
 
     log: Path = tmp_path / "data/claude/sweep.log"
     deadline: float = monotonic() + 5
-    while "mneme setup" not in log.read_text() and monotonic() < deadline:
+    while "phemios setup" not in log.read_text() and monotonic() < deadline:
         sleep(0.05)
-    assert "mneme setup" in log.read_text()
+    assert "phemios setup" in log.read_text()
     assert not (tmp_path / "executed").exists()

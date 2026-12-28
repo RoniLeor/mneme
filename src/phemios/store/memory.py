@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from mneme.selection import Project
-from mneme.summary import Notes
+from phemios.selection import Project
+from phemios.summary import Notes
 
 from .file import write_atomic
 

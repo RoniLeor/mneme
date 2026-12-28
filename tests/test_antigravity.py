@@ -13,12 +13,12 @@ from uuid import uuid4
 import pytest
 from conftest import antigravity_record, append
 
-from mneme.antigravity import handle_antigravity
-from mneme.selection import Agent, Config, Source, select_project
-from mneme.store import Memory, record_session, recorded_sessions
-from mneme.summary import Notes, RunnerError, run_model
-from mneme.sweep import sweep
-from mneme.transcript import Session, read_batch
+from phemios.antigravity import handle_antigravity
+from phemios.selection import Agent, Config, Source, select_project
+from phemios.store import Memory, record_session, recorded_sessions
+from phemios.summary import Notes, RunnerError, run_model
+from phemios.sweep import sweep
+from phemios.transcript import Session, read_batch
 
 LONG_AGO: datetime = datetime(2020, 1, 1, tzinfo=UTC)
 REPLY: str = "=== SESSION ===\n# Done\n=== PROJECT ===\n- memo"
@@ -40,7 +40,7 @@ def start_event(session: Session, **fields: Any) -> dict[str, Any]:
 def started(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Record the swept sources without starting a process."""
     names: list[str] = []
-    monkeypatch.setattr("mneme.hook._start_sweep", lambda source, **_: names.append(source.name))
+    monkeypatch.setattr("phemios.hook._start_sweep", lambda source, **_: names.append(source.name))
     return names
 
 
@@ -160,10 +160,10 @@ def commands(monkeypatch: pytest.MonkeyPatch, antigravity: Source) -> tuple[list
 
     def run(command: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
         calls.append(command)
-        assert "wrong account" not in options["env"].values() and options["env"]["MNEME_ACTIVE"] == "1"
+        assert "wrong account" not in options["env"].values() and options["env"]["PHEMIOS_ACTIVE"] == "1"
         assert "CLAUDE_CONFIG_DIR" not in options["env"]
         if "clean" not in command:
-            assert "tools: []" in (Path(options["cwd"]) / ".agents/agents/mneme.md").read_text()
+            assert "tools: []" in (Path(options["cwd"]) / ".agents/agents/phemios.md").read_text()
             assert json.loads(options["input"])["message"]["content"] == "text"
         output: str = f'{{"event": "init"}}\n{json.dumps({"result": result})}\n'
         return subprocess.CompletedProcess(args=command, returncode=0, stdout=output, stderr="")

@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from mneme.selection import FALLBACK_HAIKU, Agent, select_model
+from phemios.selection import FALLBACK_HAIKU, Agent, select_model
 
 from .antigravity import run_antigravity
 from .process import check, execute
@@ -43,7 +43,7 @@ CODEX_SETTINGS: tuple[str, ...] = (
 def run_model(agent: Agent, home: Path, prompt: str) -> str:
     """Return the reply of the cheapest model on the subscription of this home."""
     model: str = select_model(agent=agent, home=home)
-    with TemporaryDirectory(prefix="mneme-") as folder:
+    with TemporaryDirectory(prefix="phemios-") as folder:
         if agent is Agent.ANTIGRAVITY:
             instructions: str = INSTRUCTIONS.read_text()
             return run_antigravity(

@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from mneme.selection import Project
-from mneme.store import Memory, Progress, ProgressLog, recent_headlines, search_notes, try_lock
-from mneme.summary import Notes
+from phemios.selection import Project
+from phemios.store import Memory, Progress, ProgressLog, recent_headlines, search_notes, try_lock
+from phemios.summary import Notes
 
 APP: Project = Project(Path("/x/app"))
 

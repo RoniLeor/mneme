@@ -7,10 +7,10 @@ from time import time
 
 from conftest import append, claude_record
 
-from mneme.selection import Agent, Source, select_project
-from mneme.store import Memory, load_lessons, repeated_lessons, try_lock
-from mneme.summary import RunnerError
-from mneme.sweep import MAX_CALLS, sweep
+from phemios.selection import Agent, Source, select_project
+from phemios.store import Memory, load_lessons, repeated_lessons, try_lock
+from phemios.summary import RunnerError
+from phemios.sweep import MAX_CALLS, sweep
 
 LONG_AGO: datetime = datetime(2020, 1, 1, tzinfo=UTC)
 

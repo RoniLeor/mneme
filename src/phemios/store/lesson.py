@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from mneme.summary import Request
+from phemios.summary import Request
 
 from .file import write_atomic
 

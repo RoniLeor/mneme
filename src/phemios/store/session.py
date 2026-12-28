@@ -5,8 +5,8 @@ import logging
 from pathlib import Path
 from time import time
 
-from mneme.selection import Agent
-from mneme.transcript import Session
+from phemios.selection import Agent
+from phemios.transcript import Session
 
 from .file import write_atomic
 

@@ -1,4 +1,4 @@
-"""Add the Mneme hooks and the search permission to the agent settings files."""
+"""Add the Phemios hooks and the search permission to the agent settings files."""
 
 import json
 import re
@@ -8,15 +8,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from mneme.selection import Agent, Source
-from mneme.store import write_atomic
+from phemios.selection import Agent, Source
+from phemios.store import write_atomic
 
 SETTINGS: dict[Agent, str] = {
     Agent.CLAUDE: "settings.json",
     Agent.CODEX: "hooks.json",
     Agent.ANTIGRAVITY: "config/hooks.json",
 }
-SEARCH_RULE: re.Pattern[str] = re.compile(r"Bash\(mneme search --group [\w.-]+:\*\)")
+SEARCH_RULE: re.Pattern[str] = re.compile(r"Bash\(phemios search --group [\w.-]+:\*\)")
 
 
 def plan_hooks(sources: tuple[Source, ...], executable: Path) -> dict[Path, dict[str, Any]]:
@@ -76,8 +76,8 @@ def _add_hooks(settings: dict[str, Any], command: str) -> bool:
 def _add_antigravity_hook(settings: dict[str, Any], command: str) -> bool:
     """Set the hook under its own name, and return whether the settings changed."""
     wanted: dict[str, Any] = {"SessionStart": [{"type": "command", "command": command, "timeout": 10}]}
-    changed: bool = settings.get("mneme") != wanted
-    settings["mneme"] = wanted
+    changed: bool = settings.get("phemios") != wanted
+    settings["phemios"] = wanted
     return changed
 
 
@@ -85,7 +85,7 @@ def _allow_search(settings: dict[str, Any], group: str) -> bool:
     """Let Claude search only its own group without a question. Return whether the settings changed."""
     permissions: dict[str, Any] = settings.setdefault("permissions", {})
     current: list[str] = permissions.get("allow", [])
-    rule: str = f"Bash(mneme search --group {group}:*)"
+    rule: str = f"Bash(phemios search --group {group}:*)"
     if [item for item in current if SEARCH_RULE.fullmatch(item)] == [rule]:
         return False
 
@@ -100,7 +100,7 @@ def _save(path: Path, settings: dict[str, Any]) -> None:
         write_atomic(path=path, text=text)
         return
 
-    backup: Path = path.with_name(f"{path.name}.mneme.bak")
+    backup: Path = path.with_name(f"{path.name}.phemios.bak")
     if not backup.exists():
         shutil.copy2(path, backup)
     mode: int = path.stat().st_mode

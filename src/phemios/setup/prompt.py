@@ -8,7 +8,7 @@ from typing import Any
 import questionary
 from questionary import Choice, Style
 
-from mneme.selection import Source
+from phemios.selection import Source
 
 # Some terminals do not report the cursor position, and the library then prints a warning.
 os.environ.setdefault("PROMPT_TOOLKIT_NO_CPR", "1")

@@ -6,7 +6,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from mneme.selection import Agent
+from phemios.selection import Agent
 
 from . import antigravity, claude, codex
 from .message import Batch, Session, clean

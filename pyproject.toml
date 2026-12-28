@@ -1,5 +1,5 @@
 [project]
-name = "mneme"
+name = "phemios"
 version = "0.1.0"
 description = "Short automatic memory for Claude Code, Codex, and Antigravity, isolated per subscription."
 readme = "README.md"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.scripts]
-mneme = "mneme.cli:main"
+phemios = "phemios.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -20,7 +20,7 @@ build-backend = "hatchling.build"
 dev = ["pyright", "pytest", "ruff", "ty"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/mneme"]
+packages = ["src/phemios"]
 
 [tool.ruff]
 line-length = 110

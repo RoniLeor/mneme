@@ -9,19 +9,19 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any
 
-from mneme.antigravity import handle_antigravity
-from mneme.hook import handle_event
-from mneme.selection import Agent, Config, Source, load_config
-from mneme.store import search_notes
-from mneme.summary import ACTIVE
-from mneme.sweep import sweep
+from phemios.antigravity import handle_antigravity
+from phemios.hook import handle_event
+from phemios.selection import Agent, Config, Source, load_config
+from phemios.store import search_notes
+from phemios.summary import ACTIVE
+from phemios.sweep import sweep
 
-CONFIG: Path = Path.home() / ".config/mneme/sources.toml"
-DATA: Path = Path.home() / ".local/share/mneme"
+CONFIG: Path = Path.home() / ".config/phemios/sources.toml"
+DATA: Path = Path.home() / ".local/share/phemios"
 
 
 def main() -> None:
-    """Run one command. Ignore hooks before setup and from Mneme's own model calls."""
+    """Run one command. Ignore hooks before setup and from Phemios's own model calls."""
     args: Namespace = _parser().parse_args()
     if args.command == "hook" and (ACTIVE in os.environ or not CONFIG.exists()):
         return
@@ -30,10 +30,13 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     if args.command == "setup":
         # The menu library is slow to load, and hooks run at every session start.
-        import_module("mneme.setup.command").run_setup(path=CONFIG, data=DATA)
+        import_module("phemios.setup.command").run_setup(path=CONFIG, data=DATA)
+        return
+    if args.command == "uninstall":
+        import_module("phemios.setup.removal").run_uninstall(path=CONFIG, data=DATA)
         return
     if not CONFIG.exists():
-        raise SystemExit("Run `mneme setup` first.")
+        raise SystemExit("Run `phemios setup` first.")
 
     config: Config = load_config(CONFIG)
     match args.command:
@@ -60,9 +63,10 @@ def main() -> None:
 
 def _parser() -> ArgumentParser:
     """Define the commands."""
-    parser: ArgumentParser = ArgumentParser(prog="mneme", description=__doc__)
+    parser: ArgumentParser = ArgumentParser(prog="phemios", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup", help="find agents, then share or separate their memory")
+    commands.add_parser("uninstall", help="remove the hooks and the program, and keep or delete the notes")
     search_command: ArgumentParser = commands.add_parser("search", help="find session summaries")
     search_command.add_argument("--group", required=True, action="append")
     search_command.add_argument("words", nargs="+")
