@@ -6,7 +6,9 @@ from enum import Enum, auto
 from typing import Any
 
 import questionary
-from questionary import Choice, Style
+from prompt_toolkit.formatted_text import ANSI
+from prompt_toolkit.layout import FormattedTextControl, HSplit, Layout, Window
+from questionary import Choice, Question, Style
 
 from phemios.selection import Source
 
@@ -17,8 +19,8 @@ STYLE: Style = Style(
     [
         ("qmark", "fg:default"),
         ("question", "bold"),
-        ("answer", "fg:ansibrightcyan nobold"),
-        ("pointer", "fg:ansibrightcyan bold"),
+        ("answer", "fg:#e0912f nobold"),
+        ("pointer", "fg:#e0912f bold"),
         ("highlighted", "bold"),
         ("selected", "noreverse"),
         ("instruction", "fg:ansibrightblack"),
@@ -30,7 +32,7 @@ STYLE: Style = Style(
     ]
 )
 # An answered question disappears. The next one shows the answers above it.
-MENU: dict[str, Any] = {"pointer": "›", "style": STYLE, "erase_when_done": True}
+MENU: dict[str, Any] = {"pointer": "›", "qmark": " ", "style": STYLE, "erase_when_done": True}
 
 
 class Action(Enum):
@@ -43,23 +45,34 @@ class Action(Enum):
 
 def pick_many(message: str, choices: Sequence[Choice], above: str = "") -> list[Source]:
     """Return the checked sources. At least one is required."""
-    return questionary.checkbox(
+    question: Question = questionary.checkbox(
         message,
         choices=choices,
         instruction="(space selects, enter continues)",
         validate=lambda items: bool(items) or "Select at least one agent.",
-        qmark=f"{above} ",
         **MENU,
-    ).unsafe_ask()
+    )
+    return _ask(question, above=above)
 
 
 def pick_one[T](message: str, choices: Sequence[Choice], default: T, above: str = "") -> T | Action:
     """Return the selected value."""
-    return questionary.select(
+    question: Question = questionary.select(
         message,
         choices=choices,
         default=next(choice for choice in choices if choice.value == default),
         instruction="(arrows move, enter selects)",
-        qmark=f"{above} ",
         **MENU,
-    ).unsafe_ask()
+    )
+    return _ask(question, above=above)
+
+
+def _ask(question: Question, above: str) -> Any:
+    """Show the colored text above the menu, and return the answer."""
+    menu: Layout = question.application.layout
+    if above:
+        text: Window = Window(FormattedTextControl(ANSI(above.removesuffix("\n"))), wrap_lines=True)
+        question.application.layout = Layout(
+            HSplit([text, menu.container]), focused_element=menu.current_window
+        )
+    return question.unsafe_ask()

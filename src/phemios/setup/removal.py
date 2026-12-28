@@ -16,7 +16,7 @@ from phemios.store import try_lock
 
 from .command import is_interactive
 from .prompt import Action, pick_one
-from .style import GREEN, YELLOW, paint
+from .style import GOLD, GREEN, paint
 from .wizard import find_sources, merge_sources, short_path
 
 UNINSTALL: tuple[str, ...] = ("uv", "tool", "uninstall", "phemios")
@@ -63,7 +63,7 @@ def run_uninstall(path: Path, data: Path) -> None:
     if _uninstall_program():
         print(f"\n  {paint('✓', GREEN)} Phemios is removed.\n")
     else:
-        print(f"\n  {paint('!', YELLOW)} To remove the program too, run:\n      {' '.join(UNINSTALL)}\n")
+        print(f"\n  {paint('!', GOLD)} To remove the program too, run:\n      {' '.join(UNINSTALL)}\n")
 
 
 def _find_all(path: Path) -> list[Source]:

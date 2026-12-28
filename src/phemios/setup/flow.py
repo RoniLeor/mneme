@@ -10,7 +10,7 @@ from phemios.selection import Source
 
 from .login import Login
 from .prompt import Action, pick_one
-from .style import ICONS
+from .style import COLORS, GOLD, GRAY, ICONS, paint
 from .wizard import choose_agents, choose_group, group_title
 
 
@@ -39,7 +39,7 @@ def ask_sources(
             step = 1
         elif step <= len(chosen):
             source: Source = chosen[step - 1]
-            above: str = _answers(answered, sources=sources)
+            above: str = _progress(step, total=len(chosen)) + _answers(answered, sources=sources)
             group: str | Action = choose_group(
                 source, sources=sources, default=groups[source.home], above=above
             )
@@ -64,12 +64,18 @@ def ask_sources(
                     raise KeyboardInterrupt
 
 
+def _progress(step: int, total: int) -> str:
+    """Return a line that shows how many questions are left."""
+    dots: str = f"{paint(' '.join('●' * step), GOLD)} {paint(' '.join('○' * (total - step)), GRAY)}"
+    return f"  {dots}  {paint(f'Agent {step} of {total}', GRAY)}\n\n"
+
+
 def _answers(answered: tuple[Source, ...], sources: list[Source]) -> str:
     """Return one line for each answer."""
     width: int = max((len(source.title) for source in answered), default=0)
     originals: dict[Path, Source] = {source.home: source for source in sources}
     lines: list[str] = [
-        f"  {ICONS[source.agent]:<2} {source.title:<{width}}  "
+        f"  {paint(f'{ICONS[source.agent]:<2}', COLORS[source.agent])} {source.title:<{width}}  "
         f"{group_title(source.group, source=originals[source.home], sources=sources)}\n"
         for source in answered
     ]

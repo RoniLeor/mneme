@@ -1,15 +1,18 @@
 """Check agent detection, logins, and the animation."""
 
+import re
 from io import StringIO
 from pathlib import Path
 
 import pytest
 
 from phemios.selection import Agent, Source
-from phemios.setup.animation import frame, play
+from phemios.setup.animation import frame, pixels, play
 from phemios.setup.login import Login, check_logins, login_command
-from phemios.setup.particle import HEIGHT, PLAYED, WIDTH, pixels
-from phemios.setup.shape import LOGO, Pixels
+from phemios.setup.logo import WORD_LEFT, WORD_TOP
+from phemios.setup.shape import STRING_COLOR, WORD
+from phemios.setup.sky import HEIGHT, MOON, WIDTH, Place
+from phemios.setup.style import Color, nearest
 from phemios.setup.wizard import find_sources
 
 
@@ -117,30 +120,43 @@ def test_login_command_selects_the_home(monkeypatch: pytest.MonkeyPatch, tmp_pat
     assert login_command(codex) == "CODEX_HOME=/h/.codex codex login"
 
 
-def test_animation_ends_with_the_calm_logo() -> None:
-    """The last picture is the exact logo, and the first has no pixel in place."""
-    canvas: Pixels = pixels(1)
-
-    assert {place: canvas[place] for place in LOGO} == LOGO
-    assert not any(pixels(0).get(place) == color for place, color in LOGO.items())
+def cells(text: str) -> list[int]:
+    """Return the number of visible characters in each line."""
+    return [len(re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", line)) for line in text.split("\n")]
 
 
-def test_strings_play_after_the_logo_forms() -> None:
-    """The sound moves the strings and then the letters."""
-    formed, start, end = (pixels(progress).keys() for progress in (PLAYED, 0.72, 0.9))
+@pytest.mark.parametrize("color", ["truecolor", ""])
+@pytest.mark.parametrize("time", [0, 0.1, 0.3, 0.42, 0.6, 0.8, 0.9, 1])
+def test_frame_has_a_fixed_size(monkeypatch: pytest.MonkeyPatch, time: float, color: str) -> None:
+    """Nothing is drawn outside the picture, so the cursor returns to the same place."""
+    monkeypatch.setenv("COLORTERM", color)
 
-    assert LOGO.keys() <= formed
-    assert not {place for place in LOGO if place[0] > 60} - start
-    assert {place for place in LOGO if place[0] > 60} - end
+    assert len(pixels(time)) == WIDTH * HEIGHT
+    assert cells(frame(time)) == [WIDTH] * (HEIGHT // 2)
 
 
-@pytest.mark.parametrize("progress", [0, 0.3, 0.6, 0.75, 0.9, 1])
-def test_frame_has_a_fixed_size(progress: float) -> None:
-    """Pixels outside the picture never move the cursor."""
-    lines: list[str] = frame(progress).split("\n")
+def test_name_and_moon_rise_from_the_water() -> None:
+    """The night starts empty, and the last picture shows every letter and the lyre."""
+    letters: set[Place] = {
+        (WORD_LEFT + x, WORD_TOP + y)
+        for y, line in enumerate(WORD)
+        for x, mark in enumerate(line)
+        if mark != "."
+    }
+    empty, full = pixels(0), pixels(1)
 
-    assert len(lines) == HEIGHT // 2
-    assert all(sum(line.count(cell) for cell in " ▀▄") == WIDTH for line in lines)
+    assert not any(empty[place] == full[place] for place in letters)
+    assert all(full[place][0] >= 240 for place in letters)
+    assert full[MOON[0], MOON[1] + 3] == STRING_COLOR and STRING_COLOR not in empty.values()
+
+
+@pytest.mark.parametrize(
+    ("color", "expected"),
+    [((255, 255, 255), 255), ((0, 0, 0), 232), ((0, 95, 135), 24), ((217, 119, 87), 173)],
+)
+def test_nearest_color_of_the_table(color: Color, expected: int) -> None:
+    """Terminals without full color get a similar color."""
+    assert nearest(color) == expected
 
 
 @pytest.fixture

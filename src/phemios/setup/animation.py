@@ -1,52 +1,63 @@
-"""Play the pixel animation in a color terminal."""
+"""Play the night sea in a color terminal."""
 
-import os
 import shutil
+from os import terminal_size
 from time import sleep
 from typing import TextIO
 
-from .particle import HEIGHT, WIDTH, pixels
-from .shape import Pixels
-from .style import is_plain
+from .logo import add_moon, add_word
+from .sky import HEIGHT, WIDTH, Pixels, add_lights, add_stars, background
+from .style import color_code, has_full_color, is_plain
 
-FRAMES: int = 96
-FRAME_SECONDS: float = 1 / 30
-
-
-def frame(progress: float) -> str:
-    """Draw two pixels in each character cell."""
-    canvas: Pixels = pixels(progress)
-    return "\n".join(
-        "".join(_cell(top=canvas.get((x, y)), bottom=canvas.get((x, y + 1))) for x in range(WIDTH))
-        for y in range(0, HEIGHT, 2)
-    )
+FRAMES: int = 68
+FRAME_SECONDS: float = 1 / 24
+HIDE_CURSOR: str = "\033[?25l"
+SHOW_CURSOR: str = "\033[?25h"
+# A terminal that knows these codes shows a frame only when it is complete. Others ignore them.
+HOLD: str = "\033[?2026h"
+RELEASE: str = "\033[?2026l"
 
 
-def _cell(top: int | None, bottom: int | None) -> str:
-    """Return one character with an upper and a lower color."""
-    if top is None and bottom is None:
-        return " "
-    if top is None:
-        return f"\033[38;5;{bottom}m▄\033[0m"
-    background: str = "" if bottom is None else f"\033[48;5;{bottom}m"
-    return f"\033[38;5;{top}m{background}▀\033[0m"
+def pixels(time: float) -> Pixels:
+    """Return the picture at a time from zero to one. The last one is calm."""
+    canvas: Pixels = dict(background(has_full_color()))
+    add_stars(canvas, time)
+    add_moon(canvas, time)
+    add_word(canvas, time)
+    add_lights(canvas, time)
+    return canvas
+
+
+def frame(time: float) -> str:
+    """Draw two pixels in each character cell, and write a color only when it changes."""
+    canvas: Pixels = pixels(time)
+    lines: list[str] = []
+    for y in range(0, HEIGHT, 2):
+        line: str = ""
+        last: str = ""
+        for x in range(WIDTH):
+            colors: str = f"\033[38;{color_code(canvas[x, y])};48;{color_code(canvas[x, y + 1])}m"
+            line += "▀" if colors == last else f"{colors}▀"
+            last = colors
+        lines.append(f"{line}\033[0m")
+    return "\n".join(lines)
 
 
 def play(stream: TextIO) -> None:
     """Play once on a color terminal. Ctrl-C goes to the last frame."""
-    size: os.terminal_size = shutil.get_terminal_size()
+    size: terminal_size = shutil.get_terminal_size()
     if is_plain() or not stream.isatty() or size.columns < WIDTH or size.lines <= HEIGHT // 2:
         return
 
     back: str = f"\033[{HEIGHT // 2 - 1}A\r"
-    stream.write("\033[?25l")
+    stream.write(HIDE_CURSOR)
     try:
         for number in range(FRAMES):
-            stream.write(f"{frame(number / FRAMES)}{back}")
+            stream.write(f"{HOLD}{frame(number / FRAMES)}{back}{RELEASE}")
             stream.flush()
             sleep(FRAME_SECONDS)
     except KeyboardInterrupt:
         pass
     finally:
-        stream.write(f"{frame(1)}\n\033[?25h")
+        stream.write(f"{RELEASE}{frame(1)}\n{SHOW_CURSOR}")
         stream.flush()

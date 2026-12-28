@@ -13,8 +13,9 @@ from phemios.store import write_atomic
 from .animation import play
 from .flow import ask_sources
 from .login import STATUS, Login, check_logins, login_command
-from .style import GRAY, GREEN, ICONS, YELLOW, label, paint
-from .wizard import find_sources, merge_sources, short_path
+from .review import memory_lines, review_text
+from .style import GOLD, GRAY, GREEN, paint
+from .wizard import find_sources, merge_sources
 
 
 def run_setup(path: Path, data: Path) -> None:
@@ -42,7 +43,7 @@ def run_setup(path: Path, data: Path) -> None:
             for source in selected
             if source not in sources and any((data / source.name).glob("*/sessions/*.md"))
         ]
-        return _review_text(config=config, moved=moved, files=files)
+        return review_text(config=config, moved=moved, files=files)
 
     try:
         logins: dict[Path, Login] = _welcome(sources)
@@ -54,9 +55,8 @@ def run_setup(path: Path, data: Path) -> None:
 
     save_hooks(plan_hooks(config.sources, executable=Path(executable)))
     write_atomic(path=path, text=format_config(config))
-    for group in dict.fromkeys(source.group for source in config.sources):
-        print(f"  {paint('  +  ', GRAY).join(label(source) for source in config.group(group))}")
-    print(f"\n  {paint('✓', GREEN)} Phemios is ready.\n")
+    print("".join(f"  {line}\n" for line in memory_lines(config)))
+    print(f"  {paint('✓', GREEN)} Phemios is ready.\n")
     _show_next_steps(config=config, logins=logins)
 
 
@@ -82,34 +82,16 @@ def _load_current(path: Path) -> Config | None:
         raise SystemExit(f"Cannot read {path}: {error}. Correct or delete it, then try again.") from error
 
 
-def _review_text(config: Config, moved: list[Source], files: list[Path]) -> str:
-    """Return the memory groups, the agent files that change, and the effects to know."""
-    lines: list[str] = []
-    for group in dict.fromkeys(source.group for source in config.sources):
-        members: list[Source] = config.group(group)
-        names: str = "  +  ".join(f"{ICONS[source.agent]} {source.title}" for source in members)
-        lines.append(f"{names}  ({'shared memory' if len(members) > 1 else 'own memory'})")
-    if files:
-        lines += ["", "Phemios updates these files and keeps a .phemios.bak copy:"]
-        lines += [f"  {short_path(file)}" for file in files]
-    lines.append("")
-    if any(source.agent is Agent.CLAUDE for source in config.sources):
-        lines.append("Claude can then search its own and shared memory without asking.")
-    if moved:
-        lines.append(f"The earlier notes move too: {', '.join(source.title for source in moved)}.")
-    return "".join(f"  {line}\n" for line in [*lines, ""])
-
-
 def _show_next_steps(config: Config, logins: dict[Path, Login]) -> None:
     """Print the steps that a person must do, and then how to start."""
     for source in config.sources:
         match logins[source.home]:
             case Login.SIGNED_OUT:
-                print(f"  {paint('!', YELLOW)} Sign in to {source.title}:\n      {login_command(source)}\n")
+                print(f"  {paint('!', GOLD)} Sign in to {source.title}:\n      {login_command(source)}\n")
             case Login.MISSING:
                 name: str = STATUS[source.agent][0]
                 print(
-                    f"  {paint('!', YELLOW)} Install the `{name}` command. It writes the {source.title} notes.\n"
+                    f"  {paint('!', GOLD)} Install the `{name}` command. It writes the {source.title} notes.\n"
                 )
             case _:
                 continue

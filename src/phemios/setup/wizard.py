@@ -12,6 +12,10 @@ from .prompt import Action, pick_many, pick_one
 from .style import ICONS
 
 PURPOSES: tuple[str, ...] = ("work", "personal")
+HINTS: dict[str, str] = {
+    "work": "shares notes with every agent set to Work",
+    "personal": "shares notes with every agent set to Personal",
+}
 
 
 def find_sources(home: Path) -> list[Source]:
@@ -69,8 +73,15 @@ def choose_agents(
 def choose_group(source: Source, sources: list[Source], default: str, above: str) -> str | Action:
     """Ask which memory an agent uses. Agents with the same answer share it."""
     groups: list[str] = list(dict.fromkeys([*PURPOSES, source.group, source.name]))
+    hints: dict[str, str] = {**HINTS, source.name: "shares notes with no other agent"}
+    titles: list[str] = [group_title(group, source=source, sources=sources) for group in groups]
+    width: int = max(len(title) for title in titles)
     choices: list[Choice] = [
-        Choice(title=group_title(group, source=source, sources=sources), value=group) for group in groups
+        Choice(
+            title=[("class:text", f"{title:<{width}}   "), ("class:detail", hints.get(group, ""))],
+            value=group,
+        )
+        for group, title in zip(groups, titles, strict=True)
     ]
     return pick_one(
         f"Memory for {source.title} ({short_path(source.home)})?",

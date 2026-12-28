@@ -1,5 +1,6 @@
 """Press real keys in the setup menus and check what is saved."""
 
+import re
 import sys
 from collections.abc import Callable, Iterator
 from dataclasses import replace
@@ -16,7 +17,7 @@ from questionary import Choice
 
 from phemios import cli
 from phemios.selection import Agent, Config, Source, format_config, load_config, select_project
-from phemios.setup import command
+from phemios.setup import command, prompt
 from phemios.setup.login import Login
 from phemios.setup.wizard import choose_agents, merge_sources
 from phemios.store import Memory
@@ -260,12 +261,19 @@ def test_missing_configured_home_is_kept(press: Press, config: Path, claude: Sou
 
 @pytest.fixture
 def shown(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Record the text of each menu."""
+    """Record the text of each menu, without colors."""
     texts: list[str] = []
+
+    def record_above(question: questionary.Question, above: str) -> Any:
+        texts[-1] = f"{re.sub(r'\x1b\[[0-9;]*m', '', above)}{texts[-1]}"
+        return ask_menu(question, above=above)
+
+    ask_menu: Callable[..., Any] = prompt._ask
+    monkeypatch.setattr(prompt, "_ask", record_above)
 
     def record(name: str, menu: Callable[..., questionary.Question]) -> None:
         def ask(message: str, **options: Any) -> questionary.Question:
-            texts.append(f"{options['qmark']}{message}")
+            texts.append(message)
             return menu(message, **options)
 
         monkeypatch.setattr(questionary, name, ask)
@@ -311,10 +319,11 @@ def test_review_and_next_steps_are_shown(
 
     output: str = capsys.readouterr().out
     assert "✻  Claude  Work\n" in shown[2]
-    assert "✻ Claude  +  >_ Codex  (shared memory)" in shown[3]
+    assert "Agent 2 of 2" in shown[2] and "Agent" not in shown[3]
+    assert "☾ Work memory      ✻ Claude  +  >_ Codex\n" in shown[3]
     assert "~/.claude/settings.json" in shown[3] and "~/.codex/hooks.json" in shown[3]
     assert "can then search its own and shared memory" in shown[3] and "notes move" not in shown[3]
-    assert "✻ Claude  +  >_ Codex\n" in output and "type /hooks" in output
+    assert "☾ Work memory      ✻ Claude  +  >_ Codex\n" in output and "type /hooks" in output
     assert "Sign in to Claude:\n      env -u CLAUDE_CONFIG_DIR claude auth login" in output
 
 
