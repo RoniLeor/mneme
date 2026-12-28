@@ -85,11 +85,11 @@ def test_fused_sources_read_both_memos(
     assert [command[-1] for command in started] == ["claude", "codex"]
 
 
-@pytest.mark.parametrize(("group", "expected"), [("private", True), ("claude", False)])
+@pytest.mark.parametrize(("group", "expected"), [("home", True), ("claude", False)])
 def test_other_accounts_are_only_for_requests(
     claude: Source, codex: Source, started: list[list[str]], tmp_path: Path, group: str, expected: bool
 ) -> None:
-    """A project without notes explains the search on request, but does not name the other group."""
+    """A project without notes explains both searches, but does not name the other group."""
     config: Config = Config(
         since=datetime(2026, 1, 1, tzinfo=UTC), sources=(claude, replace(codex, group=group))
     )
@@ -98,8 +98,10 @@ def test_other_accounts_are_only_for_requests(
 
     context: str = handle_event(agent=Agent.CLAUDE, event=start, config=config, data=tmp_path)
 
-    assert ("phemios search --outside claude 'my app' <agent>" in context) is expected
-    assert "private" not in context
+    assert ("holds the notes of: claude. " in context) is expected
+    assert ("phemios search --group claude 'my app' <agent>" in context) is expected
+    assert ("phemios search --outside claude <agent>" in context) is expected
+    assert "codex" not in context and "home" not in context
 
 
 @pytest.mark.parametrize(("group", "expected"), [("codex", False), ("claude", True)])

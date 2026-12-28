@@ -128,7 +128,8 @@ def test_outside_search_returns_three_notes_of_others(
 ) -> None:
     """Better and newer matches from the own group do not hide the other account."""
     (tmp_path / "sources.toml").write_text(SOURCES)
-    project: Project = Project(Path("/x/app"))
+    project: Project = Project(tmp_path)
+    monkeypatch.chdir(tmp_path)
     for number in range(4):
         for name, text in (("codex", "# Theirs\n- lock"), ("claude", "# Own lock\n- lock")):
             memory: Memory = Memory(tmp_path / "data" / name)
@@ -138,6 +139,26 @@ def test_outside_search_returns_three_notes_of_others(
 
     output: str = capsys.readouterr().out
     assert (output.count("# Theirs"), output.count("# Own")) == (3, 0)
+
+
+def test_outside_search_hides_other_projects(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A private note of another project stays hidden, also when it has the same folder name."""
+    (tmp_path / "sources.toml").write_text(SOURCES)
+    folder: Path = tmp_path / "app"
+    folder.mkdir()
+    monkeypatch.chdir(folder)
+    memory: Memory = Memory(tmp_path / "data/codex")
+    memory.save(Project(Path("/x/app")), session="a", notes=Notes(session="# Secret codex app", project="p"))
+
+    run(monkeypatch, "search", "--outside", "work", "codex", "app")
+    assert "No match" in capsys.readouterr().out
+
+    memory.save(Project(folder), session="b", notes=Notes(session="# Here", project="p"))
+    run(monkeypatch, "search", "--outside", "work", "codex", "app")
+    output: str = capsys.readouterr().out
+    assert "# Here" in output and "Secret" not in output
 
 
 @pytest.mark.parametrize("option", ["--group", "--outside"])

@@ -56,6 +56,14 @@ def test_search_result_shows_details_and_source(tmp_path: Path) -> None:
     assert source.endswith(f"/{APP.slug} | one")
 
 
+def test_search_finds_a_project_with_special_characters(tmp_path: Path) -> None:
+    """A folder name with a pattern character matches only itself."""
+    project: Project = Project(Path("/x/app[x]"))
+    Memory(tmp_path).save(project=project, session="one", notes=Notes(session="# Fix lock", project="p"))
+
+    assert len(search_notes(roots=[tmp_path], words=["lock"], project=project)) == 1
+
+
 def test_recent_headlines_are_newest_first(tmp_path: Path) -> None:
     """Only the newest headlines of this project are returned."""
     memory: Memory = Memory(tmp_path)

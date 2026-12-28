@@ -32,17 +32,21 @@ def handle_event(agent: Agent, event: dict[str, Any], config: Config, data: Path
     project: Project = select_project(Path(event["cwd"]))
     notes: str = _notes(members=members, project=project, data=data)
     habits: str = _habits([data / member.name for member in members])
-    others: str = _others(group=source.group, project=project) if len(members) < len(config.sources) else ""
+    others: str = _others(members=members, project=project) if len(members) < len(config.sources) else ""
     return "\n\n".join(part for part in (notes, habits, others) if part)
 
 
-def _others(group: str, project: Project) -> str:
-    """Tell the agent how to read the notes of other accounts, but only on request."""
+def _others(members: list[Source], project: Project) -> str:
+    """Tell the agent which agents share this memory, and to read other accounts only on request."""
+    group: str = members[0].group
+    names: str = ", ".join(member.name for member in members)
     return (
-        "Other accounts on this computer have separate notes. "
-        "Only if the user asks in this session what another agent or account did, run: "
-        f"phemios search --outside {group} {shlex.quote(project.root.name)} <agent> <topic words>\n"
-        "Never do this on your own, also not when your own search finds nothing."
+        f"This memory holds the notes of: {names}. If the user asks what one of these agents did here, run: "
+        f"phemios search --group {group} {shlex.quote(project.root.name)} <agent> <topic words>\n"
+        "Other accounts on this computer have separate, private notes. "
+        "Only if the user names another account, or agrees when you ask, run in the project folder: "
+        f"phemios search --outside {group} <agent> <topic words>\n"
+        "If the first search finds nothing, do not search outside. Ask the user whether to look there."
     )
 
 

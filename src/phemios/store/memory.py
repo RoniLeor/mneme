@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import date
+from glob import escape
 from pathlib import Path
 
 from phemios.selection import Project
@@ -40,10 +41,13 @@ class Memory:
         return self.root / project.slug / "sessions" / f"{session}.md"
 
 
-def search_notes(roots: list[Path], words: list[str], limit: int = 5) -> list[str]:
-    """Return the best matching session summaries. A headline match counts twice."""
+def search_notes(
+    roots: list[Path], words: list[str], limit: int = 5, project: Project | None = None
+) -> list[str]:
+    """Return the best matching summaries of all projects or one. A headline match counts twice."""
+    folder: str = escape(project.slug) if project else "*"
     ranked: list[tuple[int, float, str]] = []
-    for path in (path for root in roots for path in root.glob("*/sessions/*.md")):
+    for path in (path for root in roots for path in root.glob(f"{folder}/sessions/*.md")):
         headline, _, details = path.read_text().partition("\n")
         changed: float = path.stat().st_mtime
         place: str = f"{path.parents[2].name}/{path.parents[1].name}"

@@ -11,7 +11,7 @@ from typing import Any
 
 from phemios.antigravity import handle_antigravity
 from phemios.hook import handle_event
-from phemios.selection import Agent, Config, Source, load_config
+from phemios.selection import Agent, Config, Project, Source, load_config, select_project
 from phemios.store import search_notes
 from phemios.summary import ACTIVE
 from phemios.sweep import sweep
@@ -56,7 +56,7 @@ def main() -> None:
 
 
 def _search(args: Namespace, config: Config) -> str:
-    """Search one group, or only the sources outside it."""
+    """Search one group, or only this project in the sources outside it."""
     names: list[str] = args.group or args.outside
     # A permission rule covers only the first group, so a second one must not work.
     if len(names) > 1:
@@ -65,13 +65,16 @@ def _search(args: Namespace, config: Config) -> str:
     if not members:
         raise SystemExit("This memory was renamed or removed. Start a new session.")
 
-    limit: int = 5
-    if args.outside:
-        members = [source for source in config.sources if source not in members]
-        limit = 3
-    roots: list[Path] = [DATA / member.name for member in members]
-    results: list[str] = search_notes(roots=roots, words=args.words, limit=limit)
-    return "\n\n".join(results) or "No match. A session that is still open may not have notes yet."
+    missing: str = "No match. A session that is still open may not have notes yet."
+    if args.group:
+        roots: list[Path] = [DATA / member.name for member in members]
+        return "\n\n".join(search_notes(roots=roots, words=args.words)) or missing
+
+    # Other accounts are private, so their notes about other projects stay hidden.
+    others: list[Path] = [DATA / source.name for source in config.sources if source not in members]
+    project: Project = select_project(Path.cwd())
+    results: list[str] = search_notes(roots=others, words=args.words, limit=3, project=project)
+    return "\n\n".join(results) or f"{missing} This command finds only notes of the current project folder."
 
 
 def _parser() -> ArgumentParser:
@@ -84,7 +87,7 @@ def _parser() -> ArgumentParser:
     # Only one option is accepted, so the permission rule for --group never covers --outside.
     scope = search_command.add_mutually_exclusive_group(required=True)
     scope.add_argument("--group", action="append", help="search this memory")
-    scope.add_argument("--outside", action="append", help="search every memory except this one")
+    scope.add_argument("--outside", action="append", help="search this project in every other memory")
     search_command.add_argument("words", nargs="+")
     commands.add_parser("hook", help="handle an agent event").add_argument("agent", type=Agent)
     sweep_command: ArgumentParser = commands.add_parser("sweep", help="summarize finished sessions")
