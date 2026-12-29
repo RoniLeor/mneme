@@ -1,9 +1,10 @@
-"""Describe the selected memories and what the setup changes."""
+"""Describe the selected memories, what the setup changes, and the next steps."""
 
 from pathlib import Path
 
 from phemios.selection import Account, Agent, Config
 
+from .login import STATUS, Login, login_command
 from .style import GOLD, GRAY, label, paint
 from .wizard import PURPOSES, short_path
 
@@ -32,3 +33,23 @@ def memory_lines(config: Config) -> list[str]:
         names: str = paint("  +  ", GRAY).join(label(account) for account in members)
         lines.append(f"{paint('☾', GOLD)} {title:<17}{names}")
     return lines
+
+
+def show_next_steps(config: Config, logins: dict[Path, Login]) -> None:
+    """Print the steps that a person must do, and then how to start."""
+    for account in config.accounts:
+        match logins[account.home]:
+            case Login.SIGNED_OUT:
+                print(f"  {paint('!', GOLD)} Sign in to {account.title}:\n      {login_command(account)}\n")
+            case Login.MISSING:
+                name: str = STATUS[account.agent][0]
+                print(
+                    f"  {paint('!', GOLD)} Install the `{name}` command. It writes the {account.title} notes.\n"
+                )
+            case _:
+                continue
+    codex: list[str] = [account.title for account in config.accounts if account.agent is Agent.CODEX]
+    if codex:
+        print(f"  In {' and '.join(codex)}, type /hooks once and trust the two Phemios hooks.\n")
+    agents: str = " or ".join(dict.fromkeys(account.agent.capitalize() for account in config.accounts))
+    print(f"  Open {agents} and work as usual.\n  Your next session will remember this one.\n")

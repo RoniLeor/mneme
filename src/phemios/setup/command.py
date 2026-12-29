@@ -1,28 +1,36 @@
 """Run the setup steps and save the result."""
 
+import os
 import shutil
 import sys
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
-from phemios.selection import Account, Agent, Config, format_config, load_config
+from phemios.selection import Account, Config, format_config, load_config
 from phemios.store import write_atomic
 from phemios.utils.install import plan_hooks, save_hooks
 
 from .animation import play
-from .flow import ask_accounts
-from .login import STATUS, Login, check_logins, login_command
-from .review import memory_lines, review_text
-from .style import GOLD, GRAY, GREEN, paint
+from .board import OFF, Board
+from .chooser import Chooser, Selection
+from .login import Login, check_logins
+from .review import memory_lines, review_text, show_next_steps
+from .screen import Screen
+from .style import GRAY, GREEN, paint
 from .wizard import find_accounts, merge_accounts
+
+CANCELLED: str = "\n  Nothing changed."
 
 
 def run_setup(path: Path, data: Path) -> None:
     """Ask the questions. Write nothing before the last confirmation."""
     executable: str | None = shutil.which("phemios")
     if executable is None or not is_interactive():
-        raise SystemExit("Install the `phemios` command, then run `phemios setup` in a terminal.")
+        raise SystemExit(
+            "Install the `phemios` command, then run `phemios setup` in a terminal with cursor control."
+        )
 
     current: Config | None = _load_current(path)
     known: tuple[Account, ...] = current.accounts if current else ()
@@ -47,22 +55,46 @@ def run_setup(path: Path, data: Path) -> None:
 
     try:
         logins: dict[Path, Login] = _welcome(accounts)
-        config: Config = Config(
-            since=since, accounts=ask_accounts(accounts=accounts, known=known, logins=logins, review=review)
-        )
+        selected: Selection = Screen(_first_page(accounts, known, logins, review)).run()
     except (EOFError, KeyboardInterrupt):
-        raise SystemExit("\n  Nothing changed.") from None
+        raise SystemExit(CANCELLED) from None
+    if selected is None:
+        raise SystemExit(CANCELLED)
 
+    config: Config = Config(since=since, accounts=selected)
     save_hooks(plan_hooks(config.accounts, executable=Path(executable)))
     write_atomic(path=path, text=format_config(config))
     print("".join(f"  {line}\n" for line in memory_lines(config)))
     print(f"  {paint('✓', GREEN)} Phemios is ready.\n")
-    _show_next_steps(config=config, logins=logins)
+    show_next_steps(config=config, logins=logins)
 
 
 def is_interactive() -> bool:
     """Return whether a person can see and answer the questions."""
-    return sys.stdin.isatty() and sys.stdout.isatty()
+    return sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM", "dumb") != "dumb"
+
+
+def _first_page(
+    accounts: list[Account],
+    known: tuple[Account, ...],
+    logins: dict[Path, Login],
+    review: Callable[[tuple[Account, ...]], str],
+) -> Chooser:
+    """Return the page with the saved choices. An agent that is new after the first setup is off."""
+    homes: set[Path] = {account.home for account in known or accounts}
+    remarks: list[str] = [
+        " · ".join(
+            remark
+            for remark, applies in (
+                ("new", account.home not in homes),
+                (logins[account.home], logins[account.home] is not Login.SIGNED_IN),
+            )
+            if applies
+        )
+        for account in accounts
+    ]
+    groups: list[str] = [account.group if account.home in homes else OFF for account in accounts]
+    return Chooser(board=Board(accounts=accounts, groups=groups), remarks=remarks, review=review)
 
 
 def _welcome(accounts: list[Account]) -> dict[Path, Login]:
@@ -80,23 +112,3 @@ def _load_current(path: Path) -> Config | None:
         return load_config(path) if path.exists() else None
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise SystemExit(f"Cannot read {path}: {error}. Correct or delete it, then try again.") from error
-
-
-def _show_next_steps(config: Config, logins: dict[Path, Login]) -> None:
-    """Print the steps that a person must do, and then how to start."""
-    for account in config.accounts:
-        match logins[account.home]:
-            case Login.SIGNED_OUT:
-                print(f"  {paint('!', GOLD)} Sign in to {account.title}:\n      {login_command(account)}\n")
-            case Login.MISSING:
-                name: str = STATUS[account.agent][0]
-                print(
-                    f"  {paint('!', GOLD)} Install the `{name}` command. It writes the {account.title} notes.\n"
-                )
-            case _:
-                continue
-    codex: list[str] = [account.title for account in config.accounts if account.agent is Agent.CODEX]
-    if codex:
-        print(f"  In {' and '.join(codex)}, type /hooks once and trust the two Phemios hooks.\n")
-    agents: str = " or ".join(dict.fromkeys(account.agent.capitalize() for account in config.accounts))
-    print(f"  Open {agents} and work as usual.\n  Your next session will remember this one.\n")

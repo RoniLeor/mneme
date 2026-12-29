@@ -7,15 +7,15 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Any
 
-from questionary import Choice
-
 from phemios.selection import Account, Agent, load_config
 from phemios.store import try_lock
 from phemios.utils.install import SETTINGS, save_hooks
 from phemios.utils.remove import plan_removal
 
 from .command import is_interactive
-from .prompt import Action, pick_one
+from .dialog import Dialog
+from .page import Done, Page
+from .screen import Screen
 from .style import GOLD, GREEN, paint
 from .wizard import find_accounts, merge_accounts, short_path
 
@@ -32,7 +32,7 @@ class Notes(Enum):
 def run_uninstall(path: Path, data: Path) -> None:
     """Ask once, then remove the hooks, the configuration, the selected notes, and the program."""
     if not is_interactive():
-        raise SystemExit("Run `phemios uninstall` in a terminal.")
+        raise SystemExit("Run `phemios uninstall` in a terminal with cursor control.")
 
     accounts: list[Account] = _find_all(path)
     try:
@@ -40,10 +40,10 @@ def run_uninstall(path: Path, data: Path) -> None:
     except ValueError as error:
         raise SystemExit(f"{error}. Correct the file, then try again.") from error
     try:
-        answer: Notes | Action = _ask(files=list(updates), data=data)
+        answer: Notes | None = _ask(files=list(updates), data=data)
     except (EOFError, KeyboardInterrupt):
-        answer = Action.CANCEL
-    if isinstance(answer, Action):
+        answer = None
+    if answer is None:
         raise SystemExit("\n  Nothing changed.")
 
     try:
@@ -76,20 +76,21 @@ def _find_all(path: Path) -> list[Account]:
     return merge_accounts(found=find_accounts(Path.home()), current=known)
 
 
-def _ask(files: list[Path], data: Path) -> Notes | Action:
+def _ask(files: list[Path], data: Path) -> Notes | None:
     """Show what changes and ask about the notes."""
     lines: list[str] = []
     if files:
         lines += ["Phemios removes its hooks and its search permission from these files:"]
         lines += [f"  {short_path(file)}" for file in files]
         lines += ["The older .phemios.bak copies stay.", ""]
-    choices: list[Choice] = [Choice(title="Remove Phemios, keep my notes", value=Notes.KEEP)]
+    buttons: dict[str, Page[Notes | None] | Done[Notes | None]] = {
+        "Remove Phemios, keep my notes": Done(Notes.KEEP)
+    }
     if data.exists():
-        title: str = "Remove Phemios and delete all notes and lessons. This cannot be undone"
-        choices.append(Choice(title=title, value=Notes.DELETE))
-    choices.append(Choice(title="Cancel", value=Action.CANCEL))
-    text: str = "".join(f"  {line}\n" for line in ["", *lines])
-    return pick_one("Remove Phemios?", choices=choices, default=Notes.KEEP, above=text)
+        buttons["Remove Phemios and delete all notes and lessons. This cannot be undone"] = Done(Notes.DELETE)
+    buttons["Cancel"] = Done(None)
+    text: str = "".join(f"  {line}\n" for line in lines)
+    return Screen(Dialog(title="Remove Phemios?", text=text, buttons=buttons)).run()
 
 
 def _remove(updates: dict[Path, dict[str, Any]], path: Path, data: Path, notes: Notes) -> None:

@@ -2,6 +2,8 @@
 
 import os
 
+from prompt_toolkit.output import ColorDepth
+
 from phemios.selection import Account, Agent
 
 type Color = tuple[int, int, int]
@@ -27,6 +29,13 @@ def is_plain() -> bool:
 def has_full_color() -> bool:
     """Return whether the terminal shows every color, and not only 256."""
     return os.environ.get("COLORTERM") in ("truecolor", "24bit")
+
+
+def color_depth() -> ColorDepth:
+    """Return the colors for the full screen. Its library does not look for full color."""
+    if is_plain():
+        return ColorDepth.DEPTH_1_BIT
+    return ColorDepth.DEPTH_24_BIT if has_full_color() else ColorDepth.DEPTH_8_BIT
 
 
 def color_code(color: Color) -> str:

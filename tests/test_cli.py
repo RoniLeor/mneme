@@ -175,7 +175,7 @@ def test_unknown_group_names_no_other_group(
 
 def test_hooks_do_not_load_the_menu_library() -> None:
     """Every session start runs the command, so it must load quickly."""
-    code: str = "import sys, phemios.cli; print('questionary' in sys.modules)"
+    code: str = "import sys, phemios.cli; print('prompt_toolkit' in sys.modules)"
     result: subprocess.CompletedProcess[str] = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )

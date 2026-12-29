@@ -1,38 +1,40 @@
-"""Press real keys in the setup menus and check what is saved."""
+"""Press real keys in the setup and check what is saved."""
 
-import re
 import sys
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 import pytest
-import questionary
 from prompt_toolkit.application import create_app_session
+from prompt_toolkit.data_structures import Size
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
-from questionary import Choice
 
 from phemios import cli
 from phemios.selection import Account, Agent, Config, format_config, load_config, select_project
-from phemios.setup import command, prompt
+from phemios.setup import command
 from phemios.setup.login import Login
-from phemios.setup.wizard import choose_agents, merge_accounts
+from phemios.setup.page import Drawing, Key
+from phemios.setup.screen import Screen
+from phemios.setup.wizard import merge_accounts
 from phemios.store import Memory
 from phemios.summary import Notes
 
 ENTER: str = "\r"
-DOWN: str = "\x1b[B"
 UP: str = "\x1b[A"
+DOWN: str = "\x1b[B"
+RIGHT: str = "\x1b[C"
+LEFT: str = "\x1b[D"
+ESCAPE: str = "\x1b"
 CTRL_C: str = "\x03"
-# The keys for a new agent. The menu shows Work, Personal, Its own, and Back.
-WORK: str = UP + UP + ENTER
-PERSONAL: str = UP + ENTER
-OWN: str = ENTER
-BACK: str = DOWN + ENTER
-SAVE: str = ENTER
+# The options are Off, Own, Work, and Personal. A new agent starts with Own. Then go to the next agent.
+OFF: str = LEFT + DOWN
+OWN: str = DOWN
+WORK: str = RIGHT + DOWN
+PERSONAL: str = RIGHT * 2 + DOWN
+SAVE: str = ENTER + ENTER
 LONG_AGO: datetime = datetime(2026, 1, 1, tzinfo=UTC)
 type Press = Callable[[str], None]
 
@@ -69,14 +71,14 @@ def test_new_agents_stay_separate_by_default(
     press: Press, config: Path, claude: Account, codex: Account
 ) -> None:
     """Sharing always needs a choice."""
-    press(ENTER + OWN + OWN + SAVE)
+    press(SAVE)
 
     assert load_config(config).accounts == (claude, codex)
 
 
 def test_last_line_says_how_to_start(press: Press, capsys: pytest.CaptureFixture[str]) -> None:
     """Each agent is named once, after all other steps."""
-    press(ENTER + OWN + OWN + SAVE)
+    press(SAVE)
 
     assert capsys.readouterr().out.endswith(
         "\n  Open Claude or Codex and work as usual.\n  Your next session will remember this one.\n\n"
@@ -93,7 +95,7 @@ def test_work_and_personal_never_mix(
     (homes[1] / "sessions").mkdir(parents=True)
     (homes[1] / "config.toml").touch()
 
-    press(ENTER + WORK + PERSONAL + WORK + PERSONAL + SAVE)
+    press(WORK + PERSONAL + WORK + PERSONAL + SAVE)
 
     saved: Config = load_config(config)
     assert [account.home for account in saved.group("work")] == [claude.home, codex.home]
@@ -104,50 +106,43 @@ def test_agents_can_share_and_separate_again(
     press: Press, config: Path, claude: Account, codex: Account
 ) -> None:
     """The second setup starts with the saved choice and keeps the start time."""
-    press(ENTER + WORK + WORK + SAVE)
+    press(WORK + WORK + SAVE)
     shared: Config = load_config(config)
-    press(ENTER + ENTER + ENTER + SAVE)
+    press(SAVE)
     unchanged: Config = load_config(config)
-    press(ENTER + (DOWN * 2 + ENTER) * 2 + SAVE)
+    press((LEFT + DOWN) * 2 + SAVE)
 
     assert shared.accounts == (replace(claude, group="work"), replace(codex, group="work"))
     assert unchanged == shared
     assert load_config(config) == Config(since=shared.since, accounts=(claude, codex))
 
 
-@pytest.mark.parametrize(
-    "keys",
-    [
-        ENTER + BACK + ENTER + WORK + OWN + SAVE,
-        ENTER + PERSONAL + BACK + UP + ENTER + OWN + SAVE,
-        ENTER + WORK + OWN + DOWN + ENTER + ENTER + SAVE,
-    ],
-)
-def test_back_repeats_the_question(
-    press: Press, config: Path, claude: Account, codex: Account, keys: str
+@pytest.mark.parametrize("back", [ESCAPE, DOWN + ENTER])
+def test_back_keeps_the_choices(
+    press: Press, config: Path, claude: Account, codex: Account, back: str
 ) -> None:
-    """A person can go back from each step, and the earlier answer is selected."""
-    press(keys)
+    """A person can return from the review and change one agent."""
+    press(WORK + WORK + ENTER + back + LEFT + SAVE)
 
     assert load_config(config).accounts == (replace(claude, group="work"), codex)
 
 
 def test_left_out_agent_stays_left_out(press: Press, config: Path, codex: Account) -> None:
     """The next setup shows the agent, but does not select it again."""
-    press(" " + ENTER + OWN + SAVE)
-    press(ENTER + OWN + SAVE)
+    press(OFF + SAVE)
+    press(SAVE)
 
     assert load_config(config).accounts == (codex,)
 
 
 def test_one_agent_is_required(press: Press, config: Path, claude: Account) -> None:
-    """Enter with no selection does not continue."""
-    press(" " + DOWN + " " + ENTER + UP + " " + ENTER + OWN + SAVE)
+    """Enter does not continue when every agent is off."""
+    press(OFF + OFF + ENTER + UP + RIGHT + SAVE)
 
     assert load_config(config).accounts == (claude,)
 
 
-@pytest.mark.parametrize("keys", ["", ENTER, ENTER + OWN + OWN, ENTER + OWN + OWN + DOWN])
+@pytest.mark.parametrize("keys", ["", WORK, ENTER, ENTER + DOWN])
 def test_stopped_setup_changes_nothing(press: Press, config: Path, claude: Account, keys: str) -> None:
     """Ctrl-C at any step writes no file."""
     with pytest.raises(SystemExit, match="Nothing changed"):
@@ -161,7 +156,7 @@ def test_stopped_setup_changes_nothing(press: Press, config: Path, claude: Accou
 def test_cancel_changes_nothing(press: Press, config: Path) -> None:
     """The last menu has a way out."""
     with pytest.raises(SystemExit, match="Nothing changed"):
-        press(ENTER + OWN + OWN + DOWN * 2 + ENTER)
+        press(ENTER + DOWN * 2 + ENTER)
 
     assert not config.exists()
 
@@ -171,10 +166,10 @@ def test_renamed_group_is_kept(press: Press, config: Path, claude: Account, code
     named: tuple[Account, ...] = (replace(claude, group="team"), replace(codex, group="team"))
     config.write_text(format_config(Config(since=LONG_AGO, accounts=named)))
 
-    press(ENTER + ENTER + ENTER + SAVE)
+    press(SAVE)
     assert load_config(config).accounts == named
 
-    press(ENTER + ENTER + DOWN + ENTER + SAVE)
+    press(DOWN + LEFT * 3 + SAVE)
     assert load_config(config).accounts == (named[0], codex)
 
 
@@ -185,9 +180,9 @@ def test_own_memory_never_joins_an_old_shared_group(
     old: tuple[Account, ...] = (claude, replace(codex, group="claude"))
     config.write_text(format_config(Config(since=LONG_AGO, accounts=old)))
 
-    press(ENTER + ENTER + ENTER + SAVE)
+    press(SAVE)
     kept: tuple[Account, ...] = load_config(config).accounts
-    press(ENTER + DOWN + ENTER + ENTER + SAVE)
+    press(LEFT * 3 + SAVE)
     separated: tuple[Account, ...] = load_config(config).accounts
 
     assert {account.group for account in kept} == {"claude-shared"}
@@ -215,29 +210,11 @@ def test_all_three_agents_can_share(
     press: Press, config: Path, claude: Account, codex: Account, antigravity: Account
 ) -> None:
     """The third agent gets the same choices."""
-    press(ENTER + WORK * 3 + SAVE)
+    press(WORK * 3 + SAVE)
 
     assert load_config(config).group("work") == [
         replace(account, group="work") for account in (claude, codex, antigravity)
     ]
-
-
-def test_agent_list_shows_how_each_agent_is_set(
-    monkeypatch: pytest.MonkeyPatch, claude: Account, codex: Account, antigravity: Account
-) -> None:
-    """A person does not need to remember the last setup."""
-    rows: list[str] = []
-
-    def pick(message: str, choices: list[Choice], above: str) -> list[Account]:
-        rows.extend(str(choice.title) for choice in choices)
-        return []
-
-    monkeypatch.setattr("phemios.setup.wizard.pick_many", pick)
-    team: list[Account] = [replace(claude, group="work"), replace(codex, group="team"), antigravity]
-    logins: dict[Path, Login] = {account.home: Login.SIGNED_IN for account in team}
-    choose_agents(accounts=team, checked=team[:2], new=[antigravity], logins=logins, above="")
-
-    assert "Work" in rows[0] and "As now, team" in rows[1] and "new" in rows[2]
 
 
 def test_missing_command_is_named(
@@ -248,7 +225,7 @@ def test_missing_command_is_named(
         command, "check_logins", lambda accounts: {account.home: Login.MISSING for account in accounts}
     )
 
-    press(ENTER + OWN * 3 + SAVE)
+    press(SAVE)
 
     assert "Install the `agy` command" in capsys.readouterr().out
 
@@ -260,32 +237,23 @@ def test_missing_configured_home_is_kept(press: Press, config: Path, claude: Acc
     )
     config.write_text(format_config(Config(since=LONG_AGO, accounts=(claude, missing))))
 
-    press(ENTER + ENTER + ENTER + SAVE)
+    press(SAVE)
 
     assert load_config(config).accounts == (claude, missing)
 
 
 @pytest.fixture
 def shown(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Record the text of each menu, without colors."""
+    """Record the text of the page after each key."""
     texts: list[str] = []
+    press_key: Callable[[Screen[object], Key], None] = Screen._press
 
-    def record_above(question: questionary.Question, above: str) -> Any:
-        texts[-1] = f"{re.sub(r'\x1b\[[0-9;]*m', '', above)}{texts[-1]}"
-        return ask_menu(question, above=above)
+    def record(screen: Screen[object], key: Key) -> None:
+        press_key(screen, key)
+        drawing: Drawing = screen.page.draw(Size(rows=40, columns=80), seconds=0)
+        texts.append("\n".join("".join(text for _, text in line) for line in drawing.body + drawing.footer))
 
-    ask_menu: Callable[..., Any] = prompt._ask
-    monkeypatch.setattr(prompt, "_ask", record_above)
-
-    def record(name: str, menu: Callable[..., questionary.Question]) -> None:
-        def ask(message: str, **options: Any) -> questionary.Question:
-            texts.append(message)
-            return menu(message, **options)
-
-        monkeypatch.setattr(questionary, name, ask)
-
-    record("checkbox", questionary.checkbox)
-    record("select", questionary.select)
+    monkeypatch.setattr(Screen, "_press", record)
     return texts
 
 
@@ -296,9 +264,9 @@ def test_unsafe_folder_name_returns_to_the_list(
     (tmp_path / ".claude copy/projects").mkdir(parents=True)
     (tmp_path / ".claude copy/settings.json").write_text("{}")
 
-    press(ENTER + OWN * 3 + DOWN + " " + DOWN + " " + ENTER + OWN + SAVE)
+    press(ENTER + DOWN + OFF + OFF + SAVE)
 
-    assert "Names use" in shown[4] and "Which agents" in shown[4]
+    assert "Names use" in shown[0] and "Choose a memory" in shown[0] and "Names use" not in shown[1]
     assert load_config(config).accounts == (claude,)
 
 
@@ -306,8 +274,8 @@ def test_broken_files_are_named(press: Press, config: Path, claude: Account, sho
     """The message says which file a person must correct."""
     (claude.home / "settings.json").write_text("{broken")
     with pytest.raises(SystemExit, match="Nothing changed"):
-        press(ENTER + OWN + OWN + CTRL_C)
-    assert "Cannot read" in shown[3] and "settings.json" in shown[3]
+        press(ENTER + CTRL_C)
+    assert "Cannot read" in shown[0] and "settings.json" in shown[0]
 
     config.write_text("sources = 1")
     with pytest.raises(SystemExit, match="Cannot read .*sources.toml"):
@@ -317,20 +285,20 @@ def test_broken_files_are_named(press: Press, config: Path, claude: Account, sho
 def test_review_and_next_steps_are_shown(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], press: Press, shown: list[str]
 ) -> None:
-    """The person sees the answers, groups, agent files, the permission, and a missing login."""
+    """The person sees the groups, agent files, the permission, and a missing login."""
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.setattr(
         command, "check_logins", lambda accounts: {account.home: Login.SIGNED_OUT for account in accounts}
     )
 
-    press(ENTER + WORK + WORK + SAVE)
+    press(WORK + WORK + SAVE)
 
     output: str = capsys.readouterr().out
-    assert "✻  Claude  Work\n" in shown[2]
-    assert "Agent 2 of 2" in shown[2] and "Agent" not in shown[3]
-    assert "☾ Work memory      ✻ Claude  +  >_ Codex\n" in shown[3]
-    assert "~/.claude/settings.json" in shown[3] and "~/.codex/hooks.json" in shown[3]
-    assert "can then search its own and shared memory" in shown[3] and "notes move" not in shown[3]
+    review: str = shown[4]
+    assert "Codex shares notes with Claude." in shown[3] and "sign-in needed" in shown[3]
+    assert "☾ Work memory      ✻ Claude  +  >_ Codex\n" in review
+    assert "~/.claude/settings.json" in review and "~/.codex/hooks.json" in review
+    assert "can then search its own and shared memory" in review and "notes move" not in review
     assert "☾ Work memory      ✻ Claude  +  >_ Codex\n" in output and "type /hooks" in output
     assert "Sign in to Claude:\n      env -u CLAUDE_CONFIG_DIR claude auth login" in output
 
@@ -346,19 +314,19 @@ def test_second_setup_shows_only_changes(
 ) -> None:
     """The review names agents whose earlier notes move, and no unchanged files."""
     save_note(tmp_path / "data/codex", project=tmp_path)
-    press(DOWN * 2 + " " + ENTER + OWN + OWN + SAVE)
+    press(DOWN * 2 + OFF + SAVE)
     assert ".phemios.bak" in shown[-1]
 
-    press(ENTER + OWN + PERSONAL + SAVE)
-    assert "New: Antigravity" in shown[4]
+    press(DOWN + PERSONAL + SAVE)
+    assert "Antigravity   new " in shown[-3]
     assert "notes move too: Codex." in shown[-1] and ".phemios.bak" not in shown[-1]
 
 
 def test_returning_agent_with_notes_is_named(press: Press, shown: list[str], tmp_path: Path) -> None:
     """An agent that was left out can bring old personal notes into the work memory."""
     save_note(tmp_path / "data/codex", project=tmp_path)
-    press(DOWN + " " + ENTER + WORK + SAVE)
-    press(DOWN + " " + ENTER + ENTER + WORK + SAVE)
+    press(WORK + OFF + SAVE)
+    press(DOWN + RIGHT * 2 + SAVE)
 
     assert "notes move too: Codex." in shown[-1]
 
@@ -371,12 +339,9 @@ def test_linked_settings_return_to_the_list(
     (other / "projects").mkdir(parents=True)
     (other / "settings.json").symlink_to(claude.home / "settings.json")
 
-    back: str = UP + ENTER
-    join_work: str = UP + ENTER
+    press(WORK + PERSONAL + ENTER + UP + LEFT + SAVE)
 
-    press(ENTER + WORK + PERSONAL + OWN + ENTER + back + ENTER + ENTER + join_work + ENTER + SAVE)
-
-    assert "Change the selection" in shown[4] and "Change the selection" not in shown[6]
+    assert "need one group" in shown[5] and "need one group" not in shown[6]
     assert [account.group for account in load_config(config).accounts] == ["work", "work", "codex"]
 
 
@@ -394,23 +359,6 @@ def test_interrupted_login_check_changes_nothing(
     assert not config.exists()
 
 
-@pytest.mark.parametrize("login", Login)
-def test_only_a_login_problem_is_shown(
-    monkeypatch: pytest.MonkeyPatch, claude: Account, login: Login
-) -> None:
-    """A signed-in agent needs no remark."""
-    shown: list[str] = []
-
-    def pick(message: str, choices: list[Choice], above: str) -> list[Account]:
-        shown.append(str(choices[0].title))
-        return [claude]
-
-    monkeypatch.setattr("phemios.setup.wizard.pick_many", pick)
-    choose_agents(accounts=[claude], checked=[], new=[], logins={claude.home: login}, above="")
-
-    assert (login in shown[0]) is (login is not Login.SIGNED_IN)
-
-
 @pytest.mark.parametrize(("choice", "shared"), [(WORK, True), (PERSONAL, False), (OWN, False)])
 def test_search_follows_the_choice(
     monkeypatch: pytest.MonkeyPatch,
@@ -424,7 +372,7 @@ def test_search_follows_the_choice(
     """Search includes Codex only when a person shared it with Claude."""
     for name in ("claude", "codex"):
         save_note(tmp_path / "data" / name, project=tmp_path)
-    press(ENTER + WORK + choice + SAVE)
+    press(WORK + choice + SAVE)
     capsys.readouterr()
     monkeypatch.setattr(cli, "CONFIG", config)
     monkeypatch.setattr(cli, "DATA", tmp_path / "data")

@@ -43,6 +43,18 @@ def frame(time: float) -> str:
     return "\n".join(lines)
 
 
+def picture(time: float) -> list[list[tuple[str, str]]]:
+    """Return the same drawing as frame, as styled text for the full screen."""
+    canvas: Pixels = pixels(time)
+    return [
+        [
+            ("fg:#{:02x}{:02x}{:02x} bg:#{:02x}{:02x}{:02x}".format(*canvas[x, y], *canvas[x, y + 1]), "▀")
+            for x in range(WIDTH)
+        ]
+        for y in range(0, HEIGHT, 2)
+    ]
+
+
 def play(stream: TextIO) -> None:
     """Play once on a color terminal. Ctrl-C goes to the last frame."""
     size: terminal_size = shutil.get_terminal_size()
